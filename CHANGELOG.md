@@ -13,7 +13,7 @@ First public baseline (M0–M6): deterministic grading kernel, optimizer, refere
 - `grade_batch`: headless recipe batch with per-photo report (max 50 photos).
 - Skill `lightcraft-grading` for agent procedure.
 - Repo: MITNC-1.0 LICENSE (copyright cyberbear), NOTICE, third-party notices, CONTRIBUTING, SECURITY, ADRs, M0 verification record, recipe JSON Schema, metrics spec, CI workflow, fetch and RAW-acceptance scripts.
-- M6 release: `docs/RELEASE-NOTES-v0.1.0.md`, `docs/RELEASE-CHECKLIST.md`, `docs/LICENSE-AUDIT.md`, `resources/SOURCES.md`, `npm run release:check`, local annotated tag `v0.1.0`.
+- M6 release: `docs/RELEASE-NOTES-v0.1.0.md`, `docs/RELEASE-CHECKLIST.md`, `docs/LICENSE-AUDIT.md`, `resources/SOURCES.md`, `npm run release:check`, annotated tag `v0.1.0`; repository published at https://github.com/xiaozixiong/dsh-lightcraft-ai (GitHub Actions CI green).
 - Verified on Windows x64 with LightCraft v0.23.0 portable; `node --test` passes 18/18 (unit + real-engine integration).
 
 ### Known gaps

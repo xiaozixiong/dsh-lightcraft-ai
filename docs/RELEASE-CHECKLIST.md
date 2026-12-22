@@ -8,7 +8,7 @@ Date: 2026-12-22. Owner: cyberbear. Status: **published to GitHub** — https://
 | LICENSE compliant with upstream, only copyright line differs | `docs/LICENSE-AUDIT.md`: normalized text equals canonical MITNC-1.0; local SHA recorded | ✅ |
 | NOTICE / THIRD_PARTY_NOTICES / asset attribution complete | updated for new resource library; license texts in `resources/licenses/` | ✅ |
 | CONTRIBUTING / SECURITY present | both in repo root | ✅ |
-| CI configured | `.github/workflows/ci.yml` — unit on Windows + Ubuntu, engine contract on Windows (v0.23.0 SHA-verified download) | ✅ (local run; no remote runner yet) |
+| CI configured | `.github/workflows/ci.yml` — unit on Windows + Ubuntu, engine contract on Windows (v0.23.0 SHA-verified download) | ✅ local + GitHub Actions CI run 3 completed successfully |
 | Tests | `npm test` → 18 tests, 18 pass, 0 fail on 2026-12-22 | ✅ |
 | Release gate | `npm run release:check` → `ok: true`, checks 40, passed 40 | ✅ |
 | Package content | `npm pack --dry-run --json` → 54 entries, 1,036,233 bytes; includes resources/, docs/, scripts/, assets/, .dsh/ | ✅ |
@@ -17,8 +17,7 @@ Date: 2026-12-22. Owner: cyberbear. Status: **published to GitHub** — https://
 
 ## Remaining external follow-ups
 
-- GitHub Release page/assets not uploaded; only the repository refs are pushed.
-- Remote CI has not actually run (the workflow is committed-ready, tested locally via unit commands only).
+- GitHub Release page/assets not uploaded; repository `main` + `v0.1.0` refs are pushed and CI is green.
 - Owner's own camera RAW, GPU full-resolution timing, Client panel and optional VLM review remain out of scope for v0.1.0 (see README Known limitations).
 
 ## Reproduce
