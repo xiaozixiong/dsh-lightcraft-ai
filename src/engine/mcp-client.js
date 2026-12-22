@@ -159,6 +159,12 @@ export class LightcraftMcpClient {
       value = null;
     }
     if (result && result.isError) {
+      if (/isn't running|not running|no (open )?window/i.test(textJoined)) {
+        throw new GradeError('ENGINE_NOT_RUNNING', 'LightCraft is not running', {
+          remediation: 'Open LightCraft and the library you want to grade, then call grade_status again.',
+          details: { tool: name, engineMessage: textJoined.slice(0, 300) },
+        });
+      }
       throw new GradeError('ENGINE_TOOL_ERROR', textJoined || `LightCraft tool ${name} failed`, { details: { tool: name } });
     }
     return { value, content };

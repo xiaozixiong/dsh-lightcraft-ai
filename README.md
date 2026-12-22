@@ -8,7 +8,7 @@
 
 **用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 20 种风格中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.2.0**（开发中，v0.1.0 已发布）。
+> 当前版本 **v0.2.0**（2026-12-22）。
 
 ---
 
@@ -22,7 +22,7 @@
 | 调前 / 调后对比预览 | ✅ 可用 |
 | 参考图取色、无头批量处理 | ✅ 可用 |
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
-| 实时模式（LightCraft 打开时直接操作当前图库） | 🟡 已验证可连接和读取，真实图库写入仍建议先在测试图库试用 |
+| 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 图形面板、AI 看图评审 | ⬜ 未实现 |
 
 测试 25/25 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
@@ -129,7 +129,7 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 
 - LightCraft 本身仍在 alpha 阶段，部分 RAW 只能用相机内嵌预览显影，导出前请核对成片。
 - 自动优化器需要积累两次一致的样本后才会用记忆的响应来定步长，前两次仍按默认步长走；复杂风格（曲线、局部蒙版）仍需逐步手动调整。
-- 实时模式尚未在真实图库上充分验证写入和并发场景，首次使用请先拿测试图库试。
+- 插件重启后会丢失“调色前”的记录，此时无法用对比预览或一键回滚，需要用 LightCraft 自带的历史面板。
 - 指标是 sRGB 外观下的近似描述，用于引导调整；好不好看，最终由你决定。
 
 ## 开发与测试
@@ -142,6 +142,7 @@ npm run release:check   # 发布前检查
 - 集成测试需要 LightCraft v0.23.0 CLI（自动发现，或设置 `LIGHTCRAFT_CLI`）；不可用时会跳过。
 - 下载并校验 LightCraft：`node scripts/fetch-lightcraft.mjs v0.23.0 .tools`
 - 用自己的 RAW 做验收：`node scripts/raw-acceptance.mjs <文件或文件夹>`
+- 实时模式验收（只对测试图库运行）：`node scripts/live-acceptance.mjs`
 
 ## 许可
 
@@ -149,8 +150,8 @@ npm run release:check   # 发布前检查
 
 LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目不包含、不修改其代码，仅通过其 CLI/MCP 调用。详见 [NOTICE](NOTICE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## 发布（v0.1.0 / M6）
+## 发布
 
-- 源码：<https://github.com/xiaozixiong/dsh-lightcraft-ai>（tag `v0.1.0`，CI 通过）
-- 变更记录：[CHANGELOG.md](CHANGELOG.md) · 发布说明：[docs/RELEASE-NOTES-v0.1.0.md](docs/RELEASE-NOTES-v0.1.0.md)
-- 许可审计：[docs/LICENSE-AUDIT.md](docs/LICENSE-AUDIT.md)
+- v0.2.0（2026-12-22）：调前调后对比预览、优化器记住参数响应、实时模式在真实图库上完成验收。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
+- v0.1.0：首个公开版本，22 个工具、审美资源库、许可审计。发布说明见 [docs/RELEASE-NOTES-v0.1.0.md](docs/RELEASE-NOTES-v0.1.0.md)。
+- 源码：<https://github.com/xiaozixiong/dsh-lightcraft-ai> · 许可审计：[docs/LICENSE-AUDIT.md](docs/LICENSE-AUDIT.md)

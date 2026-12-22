@@ -6,7 +6,9 @@
 - `grade_apply`, `grade_optimize` and `grade_look_apply` accept `preview: true` (and optional `previewLongEdge`) to return before/after preview paths in the same call.
 - Optimizer response gains are now persisted per engine version in `<dataRoot>/calibration/<engineVersion>.json`. An entry is used to size the first step only after at least two consistent samples; unstable entries fall back to the default step. `grade_session_reset { calibration: true }` deletes the table.
 - `evaluate` treats a gap smaller than 0.002 from a target range as met, so a precisely sized step no longer stops with "no applicable step" one quantisation level short of the target.
-- `npm test` now runs 25 tests (unit + real-engine integration).
+- When LightCraft is closed, tools now report `ENGINE_NOT_RUNNING` with a remediation instead of the generic `ENGINE_TOOL_ERROR`. Found during live acceptance.
+- Live (open-window) mode verified against a real library: write, preview, conflict, multi-select, photo switch, UI undo and app closed all behave as designed. See `docs/LIVE-acceptance-2026-12-22.md`. New `scripts/live-acceptance.mjs` reproduces the seven scenarios.
+- `npm test` now runs 27 tests (unit + real-engine integration).
 
 ## 0.1.0 — 2026-12-22
 
