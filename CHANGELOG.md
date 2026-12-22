@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — unreleased
+## 0.2.0 — 2026-12-22
 
 - New `grade_preview` tool: renders the active photo as it looks now and, when a session baseline exists, temporarily applies that state to render a "before" image, then restores the current edits. The comparison leaves no entry in LightCraft's undo history and does not change the revision. Preview files are pruned to the newest 200.
 - `grade_apply`, `grade_optimize` and `grade_look_apply` accept `preview: true` (and optional `previewLongEdge`) to return before/after preview paths in the same call.
