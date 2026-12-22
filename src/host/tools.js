@@ -6,6 +6,7 @@ import { evaluate, validateTarget, TARGET_KEYS } from '../core/evaluate.js';
 import { planNextStep } from '../core/optimizer.js';
 import { listLooks, getLook, lookTarget, recommendLooks, listDirectorPalettes, scoreLook, loadLookLibrary } from '../core/aesthetics.js';
 import { diffControls, validateRecipe, recipeIdFor, recipeSummary, RECIPE_SCHEMA } from '../core/recipe.js';
+import { loadCalibration, saveCalibration, calibrationPath, reliableGains, mergeGain, emptyCalibration } from '../core/calibration.js';
 import { PLUGIN_VERSION } from '../runtime.js';
 
 const S = {
@@ -67,6 +68,21 @@ function needObject(args, key, { optional = false } = {}) {
 export function createTools(runtime) {
   const adapter = () => runtime.ensureAdapter();
 
+  function calibrationFile() {
+    return calibrationPath(runtime.dirs.calibration, runtime.config.engineVersion || '0.23.0');
+  }
+
+  function writeCalibration(learned) {
+    const file = calibrationFile();
+    const table = loadCalibration(file, runtime.config.engineVersion || '0.23.0');
+    for (const [key, gain] of Object.entries(learned)) table.entries[key] = mergeGain(table.entries[key], gain);
+    try {
+      saveCalibration(file, table);
+    } catch (error) {
+      runtime.log({ tool: 'calibration', ok: false, message: String(error.message) });
+    }
+  }
+
   async function runOptimize({ photoId, expectedRevision, target, maxIterations, toolName, labelPrefix, logExtra = {} }) {
     const a = adapter();
     const startSnap = await a.ensurePhoto({ photoId, expectedRevision });
@@ -79,7 +95,15 @@ export function createTools(runtime) {
     }
     let best = { loss: evaluation.loss, revision: current.revision, metrics: current.metrics, develop: structuredClone(startSnap.photo.develop) };
     const steps = [];
-    const responses = {};
+    let responses;
+    try {
+      responses = reliableGains(loadCalibration(calibrationFile(), runtime.config.engineVersion || '0.23.0'));
+    } catch {
+      responses = {};
+    }
+    const learned = {};
+    const storedKeys = new Set(Object.keys(responses));
+    let usedStored = 0;
     let noImprove = 0;
     let stoppedReason = evaluation.pass ? 'target_met' : 'max_iterations';
     if (!evaluation.pass) {
@@ -87,6 +111,7 @@ export function createTools(runtime) {
         const controls = await a.controls();
         const next = planNextStep({ metrics: current.metrics, evaluation, controls, responses });
         if (!next) { stoppedReason = 'no_applicable_step'; break; }
+        if (next.fromStoredGain && storedKeys.has(`${next.control}:${next.metric}`)) usedStored++;
         const previousMetrics = current.metrics;
         const previousLoss = evaluation.loss;
         await a.applyEdits({ photoId: startSnap.photo.id, expectedRevision: current.revision, ops: [{ control: next.control, delta: next.delta }], label: `${labelPrefix} ${i}: ${next.field}` });
@@ -96,9 +121,12 @@ export function createTools(runtime) {
         const metricBefore = previousMetrics[next.metric];
         if (typeof metricAfter === 'number' && typeof metricBefore === 'number' && Math.abs(next.delta) > 1e-9) {
           const gain = (metricAfter - metricBefore) / next.delta;
-          if (Number.isFinite(gain) && Math.abs(gain) > 1e-7) responses[`${next.control}:${next.metric}`] = gain;
+          if (Number.isFinite(gain) && Math.abs(gain) > 1e-7) {
+            responses[`${next.control}:${next.metric}`] = gain;
+            learned[`${next.control}:${next.metric}`] = gain;
+          }
         }
-        steps.push({ iteration: i, control: next.control, delta: next.delta, field: next.field, metricBefore, metricAfter, lossBefore: previousLoss, lossAfter: evaluation.loss, revision: current.revision });
+        steps.push({ iteration: i, control: next.control, delta: next.delta, field: next.field, fromStoredGain: next.fromStoredGain === true, metricBefore, metricAfter, lossBefore: previousLoss, lossAfter: evaluation.loss, revision: current.revision });
         if (evaluation.loss < best.loss - 1e-9) {
           const snap = await a.ensurePhoto({ photoId: startSnap.photo.id, expectedRevision: current.revision });
           best = { loss: evaluation.loss, revision: current.revision, metrics: current.metrics, develop: structuredClone(snap.photo.develop) };
@@ -118,8 +146,37 @@ export function createTools(runtime) {
     const candidate = { revision: current.revision, loss: evaluation.loss, metrics: current.metrics, evaluation: { verdict: evaluation.verdict, pass: evaluation.pass, loss: evaluation.loss }, develop: best.revision === current.revision ? best.develop : structuredClone(best.develop), at: new Date().toISOString() };
     if (!sess.best || best.loss < sess.best.loss) sess.best = candidate;
     sess.lastEvaluation = candidate;
-    runtime.log({ tool: toolName, ...logExtra, photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, iterations: steps.length, stoppedReason, pass: evaluation.pass, bestRestored });
-    return { photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, startMetrics, finalMetrics: current.metrics, evaluation, steps, iterations: steps.length, maxIterations, stoppedReason, bestRestored, bestLoss: best.loss };
+    if (Object.keys(learned).length) writeCalibration(learned);
+    runtime.log({ tool: toolName, ...logExtra, photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, iterations: steps.length, stoppedReason, pass: evaluation.pass, bestRestored, calibrationEntries: Object.keys(learned).length });
+    return { photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, startMetrics, finalMetrics: current.metrics, evaluation, steps, iterations: steps.length, maxIterations, stoppedReason, bestRestored, bestLoss: best.loss, calibration: { usedEntries: usedStored, learnedEntries: Object.keys(learned).length } };
+  }
+
+  async function buildPreview({ photoId, expectedRevision, compareWith = 'baseline', longEdge }) {
+    const a = adapter();
+    const snap = await a.ensurePhoto({ photoId, expectedRevision });
+    const sess = runtime.session(snap.photo.id);
+    const edge = Number.isInteger(longEdge) ? longEdge : runtime.config.previewLongEdge;
+    const afterPath = await a.renderPreview({ photo: snap.photo, revision: snap.revision, longEdge: edge });
+    const result = { photoId: snap.photo.id, revision: snap.revision, after: { path: afterPath } };
+    let beforeDevelop = null;
+    let beforeMetrics = null;
+    if (compareWith === 'baseline' && sess.baseline) {
+      beforeDevelop = sess.baseline.develop;
+      beforeMetrics = sess.baseline.metrics;
+    } else if (compareWith === 'best' && sess.best) {
+      beforeDevelop = sess.best.develop;
+      beforeMetrics = sess.best.metrics;
+    } else if (compareWith && typeof compareWith === 'object' && compareWith.develop) {
+      beforeDevelop = compareWith.develop;
+    }
+    if (beforeDevelop && canonicalize(beforeDevelop) !== canonicalize(snap.photo.develop)) {
+      const beforePath = await a.withTemporaryDevelop({ photoId: snap.photo.id, expectedRevision: snap.revision, develop: beforeDevelop, fn: () => a.renderPreview({ photo: snap.photo, revision: snap.revision, longEdge: edge }) });
+      result.before = { path: beforePath, ...(beforeMetrics ? { metrics: beforeMetrics } : {}) };
+    } else {
+      result.before = null;
+      result.note = beforeDevelop ? 'the comparison state is identical to the current state' : `no ${compareWith} recorded for this photo yet; call grade_measure before editing to record a baseline`;
+    }
+    return result;
   }
 
   const tools = [];
@@ -329,6 +386,28 @@ export function createTools(runtime) {
   };
 
   tools.push(tool(
+    'grade_preview',
+    'Render the active photo as it looks now to previews/ and return the file path. When a session baseline (or another recorded state) exists and differs from the current edits, it is temporarily applied, rendered as the "before" image, and the current edits are restored, leaving no entry in LightCraft history. Show the returned images to the user with read_image so they can compare before and after and decide whether to keep the grade.',
+    params({
+      photoId: S.int('Optional: require this to be the active photo id.'),
+      expectedRevision: S.str('Revision token from the latest read; rejects if the photo changed.'),
+      compareWith: S.str('Which state to render as "before": "baseline" (default, the state recorded by the first grade_measure), "best", "none", or an object with a develop snapshot.'),
+      longEdge: S.int('Optional longest edge in pixels, 64..2048 (default from plugin config, usually 1024).'),
+    }, ['expectedRevision']),
+    async (args) => {
+      const expectedRevision = needString(args, 'expectedRevision');
+      const photoId = needInt(args, 'photoId', { optional: true });
+      const longEdge = needInt(args, 'longEdge', { optional: true });
+      const compareWith = args.compareWith === undefined ? 'baseline' : (typeof args.compareWith === 'string' ? needString(args, 'compareWith') : needObject(args, 'compareWith'));
+      if (typeof compareWith === 'string' && !['baseline', 'best', 'none'].includes(compareWith)) throw new GradeError('TYPE_INVALID', 'compareWith must be "baseline", "best", "none" or an object with a develop snapshot');
+      const r = await buildPreview({ photoId, expectedRevision, compareWith: compareWith === 'none' ? null : compareWith, longEdge });
+      runtime.log({ tool: 'grade_preview', photoId: r.photoId, revision: r.revision, hasBefore: Boolean(r.before) });
+      runtime.prunePreviews();
+      return r;
+    },
+  ));
+
+  tools.push(tool(
     'grade_plan_check',
     'Dry-run an edit plan: validates control ids, finite numbers, ranges and duplicates against the live catalog and returns exactly what would change, without writing to LightCraft. Use before grade_apply when unsure.',
     params({
@@ -353,6 +432,8 @@ export function createTools(runtime) {
       ops: editOpsSchema,
       label: S.str('Optional history label for this edit step (visible in LightCraft Undo/History).'),
       dryRun: S.bool('Optional: validate and plan only, never write.'),
+      preview: S.bool('Optional: also render before/after preview images and return their paths (see grade_preview).'),
+      previewLongEdge: S.int('Optional longest edge for the preview images, 64..2048 (default from plugin config).'),
     }, ['expectedRevision', 'ops']),
     async (args) => {
       const expectedRevision = needString(args, 'expectedRevision');
@@ -362,6 +443,7 @@ export function createTools(runtime) {
       const dryRun = args.dryRun === true;
       const r = await adapter().applyEdits({ photoId, expectedRevision, ops, label, dryRun });
       runtime.log({ tool: 'grade_apply', photoId: r.photoId, revisionBefore: expectedRevision, revisionAfter: r.revision, dryRun, diff: r.diff ?? r.plan });
+      if (args.preview === true && !dryRun && r.revision !== expectedRevision) r.preview = await buildPreview({ photoId: r.photoId, expectedRevision: r.revision, longEdge: needInt(args, 'previewLongEdge', { optional: true }) });
       return r;
     },
   ));
@@ -449,6 +531,8 @@ export function createTools(runtime) {
       expectedRevision: S.str('Revision token of the starting state.'),
       target: S.obj('Numeric target object as for grade_evaluate.'),
       maxIterations: S.int('Optional maximum optimizer steps (1..12; default from plugin config, usually 6).'),
+      preview: S.bool('Optional: also render before/after preview images and return their paths (see grade_preview).'),
+      previewLongEdge: S.int('Optional longest edge for the preview images, 64..2048 (default from plugin config).'),
     }, ['expectedRevision', 'target']),
     async (args) => {
       const expectedRevision = needString(args, 'expectedRevision');
@@ -457,7 +541,9 @@ export function createTools(runtime) {
       const photoId = needInt(args, 'photoId', { optional: true });
       const requestedMax = needInt(args, 'maxIterations', { optional: true });
       const maxIterations = Math.max(1, Math.min(12, requestedMax ?? runtime.config.maxIterations ?? 6));
-      return runOptimize({ photoId, expectedRevision, target, maxIterations, toolName: 'grade_optimize', labelPrefix: 'AI optimize' });
+      const r = await runOptimize({ photoId, expectedRevision, target, maxIterations, toolName: 'grade_optimize', labelPrefix: 'AI optimize' });
+      if (args.preview === true && r.finalRevision !== expectedRevision) r.preview = await buildPreview({ photoId: r.photoId, expectedRevision: r.finalRevision, longEdge: needInt(args, 'previewLongEdge', { optional: true }) });
+      return r;
     },
   ));
 
@@ -469,6 +555,8 @@ export function createTools(runtime) {
       photoId: S.int('Optional: require this to be the active photo id.'),
       expectedRevision: S.str('Revision token of the starting state.'),
       maxIterations: S.int('Optional maximum optimizer steps (1..12; default from plugin config, usually 6).'),
+      preview: S.bool('Optional: also render before/after preview images and return their paths (see grade_preview).'),
+      previewLongEdge: S.int('Optional longest edge for the preview images, 64..2048 (default from plugin config).'),
     }, ['lookId', 'expectedRevision']),
     async (args) => {
       const lookId = needString(args, 'lookId');
@@ -480,6 +568,7 @@ export function createTools(runtime) {
       const target = lookTarget(look);
       validateTarget(target);
       const result = await runOptimize({ photoId, expectedRevision, target, maxIterations, toolName: 'grade_look_apply', labelPrefix: `Look ${look.id}`, logExtra: { lookId: look.id } });
+      if (args.preview === true && result.finalRevision !== expectedRevision) result.preview = await buildPreview({ photoId: result.photoId, expectedRevision: result.finalRevision, longEdge: needInt(args, 'previewLongEdge', { optional: true }) });
       const before = scoreLook(result.startMetrics, look);
       const after = scoreLook(result.finalMetrics, look);
       runtime.log({ tool: 'grade_look_apply', lookId: look.id, photoId: result.photoId, before: before.matchScore, after: after.matchScore, pass: result.evaluation.pass });
@@ -707,13 +796,25 @@ export function createTools(runtime) {
 
   tools.push(tool(
     'grade_session_reset',
-    'Clear the plugin in-memory grading session (baseline/best candidates) for one photo or all photos. Does not touch LightCraft edits, history, files or recipes.',
-    params({ photoId: S.int('Optional photo id; omit to clear all sessions.') }),
+    'Clear the plugin in-memory grading session (baseline/best candidates) for one photo or all photos. Does not touch LightCraft edits, history, files or recipes. Pass calibration:true to also delete the stored optimizer response table for the current engine version.',
+    params({
+      photoId: S.int('Optional photo id; omit to clear all sessions.'),
+      calibration: S.bool('Also delete the persisted optimizer calibration table for the current engine version.'),
+    }),
     async (args) => {
       const photoId = needInt(args, 'photoId', { optional: true });
       if (photoId === undefined) runtime.sessions.clear();
       else runtime.sessions.delete(photoId);
-      return { cleared: true, photoId: photoId ?? null };
+      let calibrationCleared = false;
+      if (args.calibration === true) {
+        try {
+          fs.rmSync(calibrationFile(), { force: true });
+          calibrationCleared = true;
+        } catch (error) {
+          runtime.log({ tool: 'grade_session_reset', calibrationError: String(error.message) });
+        }
+      }
+      return { cleared: true, photoId: photoId ?? null, calibrationCleared };
     },
   ));
 

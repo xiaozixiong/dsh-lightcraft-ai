@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GradeError } from './core/errors.js';
 import { LightcraftAdapter } from './engine/adapter.js';
 
-export const PLUGIN_VERSION = '0.1.0';
+export const PLUGIN_VERSION = '0.2.0';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_DIR = path.resolve(here, '..');
@@ -86,6 +86,7 @@ export class GradingRuntime {
       reports: path.join(this.dataRoot, 'reports'),
       logs: path.join(this.dataRoot, 'logs'),
       inputs: path.join(this.dataRoot, 'inputs'),
+      calibration: path.join(this.dataRoot, 'calibration'),
       tmp: path.join(this.dataRoot, 'tmp'),
     };
     for (const d of Object.values(this.dirs)) fs.mkdirSync(d, { recursive: true });
@@ -119,6 +120,15 @@ export class GradingRuntime {
     try {
       const line = JSON.stringify({ at: new Date().toISOString(), ...event });
       fs.appendFileSync(path.join(this.dirs.logs, 'events.jsonl'), line + '\n');
+    } catch {}
+  }
+
+  /** Keep previews/ from growing without bound: drop the oldest files once the cap is exceeded. */
+  prunePreviews(limit = 200) {
+    try {
+      const dir = this.dirs.previews;
+      const files = fs.readdirSync(dir).map((name) => ({ name, mtime: fs.statSync(path.join(dir, name)).mtimeMs })).sort((x, y) => x.mtime - y.mtime);
+      for (const f of files.slice(0, Math.max(0, files.length - limit))) fs.rmSync(path.join(dir, f.name), { force: true });
     } catch {}
   }
 

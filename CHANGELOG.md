@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — unreleased
+
+- New `grade_preview` tool: renders the active photo as it looks now and, when a session baseline exists, temporarily applies that state to render a "before" image, then restores the current edits. The comparison leaves no entry in LightCraft's undo history and does not change the revision. Preview files are pruned to the newest 200.
+- `grade_apply`, `grade_optimize` and `grade_look_apply` accept `preview: true` (and optional `previewLongEdge`) to return before/after preview paths in the same call.
+- Optimizer response gains are now persisted per engine version in `<dataRoot>/calibration/<engineVersion>.json`. An entry is used to size the first step only after at least two consistent samples; unstable entries fall back to the default step. `grade_session_reset { calibration: true }` deletes the table.
+- `evaluate` treats a gap smaller than 0.002 from a target range as met, so a precisely sized step no longer stops with "no applicable step" one quantisation level short of the target.
+- `npm test` now runs 25 tests (unit + real-engine integration).
+
 ## 0.1.0 — 2026-12-22
 
 First public baseline (M0–M6): deterministic grading kernel, optimizer, reference/batch backend, aesthetic look library, release gate.

@@ -18,6 +18,8 @@ const MAX_FIELDS = {
 
 export const TARGET_KEYS = [...Object.keys(RANGE_FIELDS), ...Object.keys(MAX_FIELDS)];
 const NUMBER_TOLERANCE = 0.02;
+// Metrics are quantised by the 8-bit preview render; a gap smaller than this cannot be closed by any control step.
+const ARRIVAL_TOLERANCE = 0.002;
 
 function parseRange(value, field) {
   if (typeof value === 'number') {
@@ -93,8 +95,8 @@ export function evaluate(metrics, target) {
     }
     let violation = 0;
     let dir = 0;
-    if (actual < min - 1e-9) { violation = min - actual; dir = 1; }
-    else if (actual > max + 1e-9) { violation = actual - max; dir = -1; }
+    if (actual < min - ARRIVAL_TOLERANCE) { violation = min - actual; dir = 1; }
+    else if (actual > max + ARRIVAL_TOLERANCE) { violation = actual - max; dir = -1; }
     const ok = violation === 0;
     if (!ok) loss += spec.weight * (violation / spec.scale) ** 2;
     checks.push({ field, metric: spec.metric, actual, min, max, ok, violation: Number(violation.toFixed(6)), direction: dir > 0 ? 'increase' : dir < 0 ? 'decrease' : 'none' });

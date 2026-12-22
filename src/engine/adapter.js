@@ -189,13 +189,7 @@ export class LightcraftAdapter {
     }
     const metrics = computeMetrics(waveform, vectorscope, this.clipThresholds);
     let previewPath = null;
-    if (includePreview) {
-      fs.mkdirSync(this.previewsDir, { recursive: true });
-      const stamp = after.revision.slice(7, 19);
-      previewPath = path.join(this.previewsDir, `photo-${after.photo.id}-${stamp}.jpg`);
-      const r = await this.tool('render_photo', { size: Math.min(measureSize * 4, 2048), format: 'jpeg', path: previewPath }, { timeoutMs: 180000 });
-      if (!fs.existsSync(previewPath) && r.value?.path) previewPath = r.value.path;
-    }
+    if (includePreview) previewPath = await this.renderPreview({ photo: after.photo, revision: after.revision, longEdge: measureSize * 4 });
     return {
       photoId: after.photo.id,
       revision: after.revision,
@@ -205,6 +199,38 @@ export class LightcraftAdapter {
       photo: this.#photoInfo(after.photo),
       ...(previewPath ? { previewPath } : {}),
     };
+  }
+
+  /** Render the current state of the active photo to previews/ and return the absolute path. */
+  async renderPreview({ photo, revision, longEdge = 1024 } = {}) {
+    const edge = Math.max(64, Math.min(2048, Math.round(longEdge)));
+    fs.mkdirSync(this.previewsDir, { recursive: true });
+    const stamp = `${revision.slice(7, 19)}-${crypto.randomBytes(2).toString('hex')}`;
+    const previewPath = path.join(this.previewsDir, `photo-${photo.id}-${stamp}.jpg`);
+    const r = await this.tool('render_photo', { size: edge, format: 'jpeg', path: previewPath }, { timeoutMs: 180000 });
+    return fs.existsSync(previewPath) ? previewPath : (r.value?.path ?? null);
+  }
+
+  /**
+   * Apply a develop snapshot, run fn, then restore the exact previous develop. The whole thing is wrapped in an
+   * interaction that is cancelled afterwards, so it leaves no entry in LightCraft's undo history.
+   */
+  async withTemporaryDevelop({ photoId, expectedRevision, develop, fn }) {
+    const before = await this.snapshot();
+    const p = this.#requireActive(before, photoId);
+    this.#checkRevision(before, expectedRevision);
+    const previousDevelop = before.photo.develop;
+    await this.command('develop.beginInteraction', { label: 'AI grading: preview comparison' });
+    try {
+      await this.tool('set_develop', { settings: develop }, { timeoutMs: 60000 });
+      return await fn();
+    } finally {
+      try { await this.command('develop.cancelInteraction', {}); } catch {}
+      const after = await this.snapshot();
+      if (after.photo.id === p.id && canonicalize(after.photo.develop) !== canonicalize(previousDevelop)) {
+        await this.#restore(previousDevelop, 'AI grading: restore after preview mismatch');
+      }
+    }
   }
 
   async #restore(develop, label) {

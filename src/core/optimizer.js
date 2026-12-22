@@ -39,14 +39,22 @@ function responseDelta({ controls, controlId, metric, desiredMetricDelta, respon
   if (!c) return null;
   const gain = responses[`${controlId}:${metric}`];
   let delta = null;
+  let fromStoredGain = false;
   if (typeof gain === 'number' && Number.isFinite(gain) && Math.abs(gain) > 1e-6) {
     const ideal = desiredMetricDelta / gain;
-    if (Number.isFinite(ideal) && Math.abs(ideal) > 1e-9) delta = ideal;
+    if (Number.isFinite(ideal) && Math.abs(ideal) > 1e-9) {
+      delta = ideal;
+      fromStoredGain = true;
+    }
   }
   if (delta === null) delta = Math.sign(desiredMetricDelta || 1) * defaultStep;
   // Never let the learned gain flip the intended direction.
-  if (delta !== 0 && Math.sign(delta) !== Math.sign(desiredMetricDelta || delta)) delta = Math.sign(desiredMetricDelta || 1) * defaultStep;
-  return makeCandidate(controls, controlId, delta, maxStep);
+  if (delta !== 0 && Math.sign(delta) !== Math.sign(desiredMetricDelta || delta)) {
+    delta = Math.sign(desiredMetricDelta || 1) * defaultStep;
+    fromStoredGain = false;
+  }
+  const candidate = makeCandidate(controls, controlId, delta, maxStep);
+  return candidate && { ...candidate, fromStoredGain };
 }
 
 /**

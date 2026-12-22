@@ -6,9 +6,9 @@
 >
 > 仓库：<https://github.com/xiaozixiong/dsh-lightcraft-ai> · Issues：<https://github.com/xiaozixiong/dsh-lightcraft-ai/issues>
 
-**用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 20 种风格中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，然后导出成片并保存可复用的配方。
+**用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 20 种风格中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.1.0**（2026-12-22）。
+> 当前版本 **v0.2.0**（开发中，v0.1.0 已发布）。
 
 ---
 
@@ -18,13 +18,14 @@
 |---|---|
 | 基础调色（曝光、对比、白平衡、裁剪保护） | ✅ 可用 |
 | 风格推荐与一键套用（20 种 Look、30 组导演配色） | ✅ 可用 |
-| 自动数值优化、回滚、配方保存与复用 | ✅ 可用 |
+| 自动数值优化、回滚、配方保存与复用 | ✅ 可用，优化器会记住每次学到的参数响应，越用越快 |
+| 调前 / 调后对比预览 | ✅ 可用 |
 | 参考图取色、无头批量处理 | ✅ 可用 |
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
 | 实时模式（LightCraft 打开时直接操作当前图库） | 🟡 已验证可连接和读取，真实图库写入仍建议先在测试图库试用 |
 | 图形面板、AI 看图评审 | ⬜ 未实现 |
 
-测试 18/18 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+测试 25/25 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
 
 ## 实操流程回顾（2026-12-22）
 
@@ -98,6 +99,7 @@ libraryPath: "D:/Photos/LightCraft Library"
 | 测量 | `grade_measure` / `grade_evaluate` | 读取亮度、对比、色偏、裁剪等指标并对照目标评估 |
 | 编辑 | `grade_apply` / `grade_plan_check` | 校验并原子写入参数；一步可撤销 |
 | 编辑 | `grade_optimize` / `grade_auto` / `grade_rollback` | 自动收敛到数值目标；套用 Auto；回滚到基线或最佳状态 |
+| 预览 | `grade_preview` | 渲染当前效果，并与调色前对比；对比过程不留历史记录 |
 | 配方 | `grade_recipe_save` / `grade_recipe_list` / `grade_recipe_get` / `grade_recipe_apply` | 保存、查看、复用调色配方 |
 | 输出 | `grade_export` | 导出成片到 `exports/`，默认全分辨率 JPEG |
 | 进阶 | `grade_reference_stats` / `grade_batch` | 测量参考图；无头模式批量套用配方 |
@@ -110,21 +112,23 @@ libraryPath: "D:/Photos/LightCraft Library"
 1. “帮我看看这张” → 插件读取当前照片和指标。
 2. “想要暖一点的胶片感” → `grade_look_recommend` 给出推荐，`grade_look_apply` 自动调整。
 3. “再亮一点，暗部提起来” → `grade_apply` 微调曝光和阴影，读数确认。
-4. 满意后 → `grade_recipe_save` 保存配方，`grade_export` 导出成片。
-5. 不满意 → `grade_rollback` 回到之前的状态。
+4. “给我看看效果” → `grade_preview` 生成调前调后两张图，你直接决定留还是回退。
+5. 满意后 → `grade_recipe_save` 保存配方，`grade_export` 导出成片。
+6. 不满意 → `grade_rollback` 回到之前的状态。
 
 Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/skills/lightcraft-grading/SKILL.md)。
 
 ## 数据目录与隐私
 
-- 导出文件只写入 `<dataRoot>/exports/`，不碰原图，也不写 LightCraft 图库目录。
+- 导出文件只写入 `<dataRoot>/exports/`，预览图写入 `<dataRoot>/previews/`（只保留最新 200 张），都不碰原图，也不写 LightCraft 图库目录。
+- 优化器学到的参数响应保存在 `<dataRoot>/calibration/`，只记录“某个滑块动多少、某个指标变多少”，不含照片内容。
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
 ## 已知限制（v0.1.0）
 
 - LightCraft 本身仍在 alpha 阶段，部分 RAW 只能用相机内嵌预览显影，导出前请核对成片。
-- 自动优化器在每次会话内学习参数响应，复杂风格（曲线、局部蒙版）仍需逐步手动调整。
+- 自动优化器需要积累两次一致的样本后才会用记忆的响应来定步长，前两次仍按默认步长走；复杂风格（曲线、局部蒙版）仍需逐步手动调整。
 - 实时模式尚未在真实图库上充分验证写入和并发场景，首次使用请先拿测试图库试。
 - 指标是 sRGB 外观下的近似描述，用于引导调整；好不好看，最终由你决定。
 

@@ -13,7 +13,7 @@ const check = (name, ok, detail = '') => checks.push({ name, ok: !!ok, detail })
 
 const pkg = JSON.parse(read('package.json'));
 check('package name is dsh-lightcraft-ai', pkg.name === 'dsh-lightcraft-ai');
-check('package version is 0.1.0', pkg.version === '0.1.0');
+check('package version is 0.2.0', pkg.version === '0.2.0');
 check('package license points to LICENSE', pkg.license === 'SEE LICENSE IN LICENSE');
 check('dsh engine range present', /^\^0\.3\.0/.test(pkg.engines?.dsh ?? ''));
 for (const p of ['README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md', 'index.js', 'cordis.patch.yml', 'resources/looks.json', 'resources/palettes.director-sample-30.json', 'resources/SOURCES.md', 'resources/licenses/EmulsionPresets.LICENSE.txt', 'resources/licenses/awesome-director-color-palettes.LICENSE.txt']) check(`file: ${p}`, exists(p));
@@ -46,9 +46,9 @@ try {
   toolCount = createTools(rt).length;
   await rt.close();
 } catch (error) { check('tool definition import', false, String(error.message)); }
-check('22 grade_* tools defined', toolCount === 22, String(toolCount));
+check('23 grade_* tools defined', toolCount === 23, String(toolCount));
 check('README documents actual flow', /实操流程回顾/.test(read('README.md')));
-check('CHANGELOG exists for 0.1.0', /## 0\.1\.0/.test(read('CHANGELOG.md')));
+check('CHANGELOG exists for 0.2.0', /## 0\.2\.0/.test(read('CHANGELOG.md')));
 
 const failed = checks.filter((c) => !c.ok);
 const report = { ok: failed.length === 0, version: pkg.version, checks: checks.length, passed: checks.length - failed.length, failed, all: checks };
