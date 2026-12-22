@@ -25,7 +25,7 @@
 | 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 图形面板、AI 看图评审 | ⬜ 未实现 |
 
-测试 25/25 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+测试 27/27 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
 
 ## 实操流程回顾（2026-12-22）
 
@@ -35,6 +35,7 @@
 - 该版本没有 Lab 直方图命令，指标改由 `photo.waveform` 和 `photo.vectorscope` 派生。
 - LightCraft 的 `Edit → Settings… → AI Agents` 只是说明页。真正的开关在 **ArtCraft Launcher**：先在 `%LOCALAPPDATA%\ArtCraft\flags.toml` 写入 `[flags]` / `AI-MCP = true`，重启 Launcher 后打开 `Settings › MCP connections › Allow MCP connections to Craft apps`，再重启 LightCraft 即可（[开关截图](assets/ai-agents-mcp-connections-enabled.png)）。
 - 启用后，插件可连到正在运行的 LightCraft 并读取当前照片；未启用时会明确报错，不会悄悄切换模式。
+- 实时模式下关闭 LightCraft，插件会报“LightCraft 未运行”并提示重新打开，不会改用其他方式继续操作。
 
 ## 审美资源库与智能审美调配
 
@@ -90,6 +91,8 @@ libraryPath: "D:/Photos/LightCraft Library"
 
 ## 工具一览
 
+共 23 个工具，全部以 `grade_` 开头：
+
 | 类别 | 工具 | 作用 |
 |---|---|---|
 | 状态 | `grade_status` / `grade_catalog` | 查看引擎连接、当前照片、可用控制项 |
@@ -103,7 +106,7 @@ libraryPath: "D:/Photos/LightCraft Library"
 | 配方 | `grade_recipe_save` / `grade_recipe_list` / `grade_recipe_get` / `grade_recipe_apply` | 保存、查看、复用调色配方 |
 | 输出 | `grade_export` | 导出成片到 `exports/`，默认全分辨率 JPEG |
 | 进阶 | `grade_reference_stats` / `grade_batch` | 测量参考图；无头模式批量套用配方 |
-| 会话 | `grade_session_reset` | 清空插件的基线记录 |
+| 会话 | `grade_session_reset` | 清空插件的基线记录，可选同时清空优化器记忆 |
 
 所有写工具只作用于当前单选的一张照片。
 
@@ -125,11 +128,12 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
-## 已知限制（v0.1.0）
+## 已知限制（v0.2.0）
 
 - LightCraft 本身仍在 alpha 阶段，部分 RAW 只能用相机内嵌预览显影，导出前请核对成片。
 - 自动优化器需要积累两次一致的样本后才会用记忆的响应来定步长，前两次仍按默认步长走；复杂风格（曲线、局部蒙版）仍需逐步手动调整。
 - 插件重启后会丢失“调色前”的记录，此时无法用对比预览或一键回滚，需要用 LightCraft 自带的历史面板。
+- 实时模式已验证的边界：一次编辑一张照片、单选状态下操作。同时拖动滑块与插件写入的竞态、Auto Sync 开启时的表现尚未实测。
 - 指标是 sRGB 外观下的近似描述，用于引导调整；好不好看，最终由你决定。
 
 ## 开发与测试

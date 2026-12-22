@@ -1,28 +1,36 @@
-# dsh-lightcraft-ai v0.1.0 — Release Notes
+# dsh-lightcraft-ai v0.1.0
 
-**Date:** 2026-12-22 · **License:** MITNC-1.0 (LicenseRef-MITNC-1.0) · **Copyright:** cyberbear
+首个公开版本。在 DSH 对话里用自然语言给 LightCraft 里的照片调色，包括 RAW 文件。
 
-First public baseline: a DSH Host plugin that lets an AI agent grade photos in LightCraft v0.23.0 through guarded `grade_*` tools.
+## 主要功能
 
-## Highlights
+### 22 个调色工具
 
-- **22 `grade_*` tools**: status, catalog, measure, evaluate, plan-check, apply, auto, rollback, export, optimize, reference stats, batch, recipe list/get/save/apply, session reset — plus the new aesthetic layer: `grade_look_list`, `grade_look_get`, `grade_look_palette`, `grade_look_recommend`, `grade_look_apply`.
-- **Aesthetic look library** (`resources/`): 20 curated looks across 9 families with colour palettes, soft metric targets and strategies; 30 director-inspired 6-colour palettes across 10 cinema schools (MIT sample); provenance and license texts included.
-- **Deterministic kernel**: revision-hashed edits, `expectedRevision` guards, no silent clamping, atomic interaction + read-back, Recipe v1, metrics from LightCraft `photo.waveform` / `photo.vectorscope` (v0.23.0 has no labHistogram).
-- **Validated**: `npm test` 18/18; real LightCraft v0.23.0 headless demo; CC0 Canon EOS 40D CR2 acceptance 3888×2592 — `grade_optimize` target_met in 1 step; live open-window `reachable: true` after enabling ArtCraft Launcher MCP connections + `AI-MCP` flag.
-- **Release gates**: `npm run release:check`, `docs/LICENSE-AUDIT.md`, `.github/workflows/ci.yml`, README actual-flow recap.
+涵盖测量、编辑、导出、配方、批量处理和风格推荐。所有写入都要求带上最近一次读取得到的版本标识，照片被改动后会拒绝写入而不是覆盖；越界参数直接拒绝而不是悄悄截断。
 
-## Upgrading from an earlier local 0.1.0 dev snapshot
+### 审美资源库
 
-No persistent state schema changes. Re-install the bundle to pick up new `grade_look_*` tools and `resources/` (`package.json files` now includes `resources`).
+- **20 种风格**，覆盖电影感、胶片、人像、风光、情绪、风格化、极简、纪实、季节 9 大类，每种附带配色色板、可量化的调色目标和适用场景。
+- **30 组导演配色**，来自 10 个电影流派，取自 MIT 许可的开源项目。
 
-## Known limitations
+`grade_look_recommend` 会测量当前照片，给每种风格打一个 0–100 的匹配分并说明差距；`grade_look_apply` 自动调到目标。
 
-- LightCraft is alpha; colour science and RAW coverage vary by camera. Owner's own camera RAW not yet tested.
-- Live open-window write paths/concurrency not exercised (read/measure reachable verified; restart documented).
-- No Client panel, no VLM review, no batch resume/idempotency; optimizer gains are online per session, not a fixed camera-calibrated table.
-- `photo.labHistogram` does not exist in v0.23.0 → metrics are sRGB-appearance proxies from waveform/vectorscope.
+### 自动优化与配方
 
-## Permission
+`grade_optimize` 逐步测量、调整、再测量，直到达到数值目标或用完步数预算，中途变差会回退到最佳状态。`grade_recipe_save` 把调色参数保存为可复用的配方文件。
 
-MIT + NO CLAUDE License (MITNC-1.0) — source-available, not OSI. Section 2 (NO CLAUDE EXCLUSION) travels with all copies and derivatives. See `LICENSE`, `NOTICE`, `docs/LICENSE-AUDIT.md`.
+## 验证情况
+
+- 18 个测试全部通过，包含在真实 LightCraft 引擎上的集成测试。
+- 用一张 Canon EOS 40D 的 RAW 文件完成验收：解码、测量、优化、保存配方、导出全流程通过。
+- 实时模式验证了连接和读取，写入路径尚未在真实图库上验证。
+
+## 已知限制
+
+- LightCraft 本身处于 alpha 阶段，部分 RAW 只能用相机内嵌预览显影。
+- 优化器每次会话都从零学习参数响应。
+- 实时模式未在真实图库上验证写入。
+
+## 许可
+
+MIT + NO CLAUDE License（MITNC-1.0），源码可得许可，不是 OSI 认证的开源许可。LightCraft 是独立的第三方程序，本项目不包含其代码。详见仓库中的 `LICENSE` 和 `NOTICE`。
