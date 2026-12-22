@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "LightCraft color grading",
+    "description": "Drive LightCraft's RAW development pipeline with guarded grade_* tools: measure, validate, apply, evaluate, export, and save reproducible recipes over LightCraft's MCP server."
+  }
+}

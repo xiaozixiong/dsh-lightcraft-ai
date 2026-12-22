@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/dsh-color.recipe/v1.json",
+  "title": "dsh-lightcraft-ai Recipe v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "name", "created_at", "engine", "source", "intent", "baseline", "final", "delta", "provenance"],
+  "properties": {
+    "schema": { "const": "dsh-color.recipe/v1" },
+    "id": { "type": "string", "pattern": "^rcp_[A-Za-z0-9]+$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "process", "protocol"],
+      "properties": {
+        "name": { "const": "lightcraft" },
+        "version": { "type": "string" },
+        "process": { "type": ["integer", "string", "null"] },
+        "protocol": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["photo_id", "filename"],
+      "properties": {
+        "photo_id": { "type": "integer" },
+        "filename": { "type": ["string", "null"] },
+        "format": { "type": ["string", "null"] },
+        "width": { "type": ["integer", "null"] },
+        "height": { "type": ["integer", "null"] },
+        "sha256": { "type": ["string", "null"] }
+      }
+    },
+    "intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "target": { "type": ["object", "null"], "additionalProperties": true }
+      }
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "develop_hash"],
+      "properties": {
+        "revision": { "type": "string" },
+        "develop_hash": { "type": "string" }
+      }
+    },
+    "final": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["develop"],
+      "properties": {
+        "develop": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "delta": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["control", "before", "after"],
+        "properties": {
+          "control": { "type": "string" },
+          "before": { "type": ["number", "boolean", "string", "null"] },
+          "after": { "type": ["number", "boolean", "string", "null"] },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "evaluation": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "properties": {
+        "verdict": { "type": "string", "enum": ["pass", "iterate", "stop"] },
+        "loss": { "type": "number" },
+        "metrics": { "type": "object", "additionalProperties": true },
+        "vlm_review": { "type": ["object", "null"], "additionalProperties": true }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["created_by", "license"],
+      "properties": {
+        "created_by": { "type": "string" },
+        "model": { "type": "string" },
+        "session": { "type": "string" },
+        "license": { "const": "MITNC-1.0" }
+      }
+    },
+    "notes": { "type": ["string", "null"] }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "LightCraft 调色",
+    "description": "通过 LightCraft 的 MCP 服务驱动其 RAW 显影管线：用受保护的 grade_* 工具测量、校验、应用、评估、导出并保存可复现的调色配方。"
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "schema": "dsh-color.raw-acceptance-grading/v1",
+  "createdAt": "2026-12-22T04:12:11.617Z",
+  "raw": {
+    "file": "_MG_0153.CR2",
+    "bytes": 10931826
+  },
+  "status": {
+    "reachable": true,
+    "engine": {
+      "name": "lightcraft",
+      "version": "0.23.0",
+      "cliPath": "E:\\DSHworkspaces\\调色Agent\\.tools\\lightcraft-0.23.0\\lightcraft-0.23.0-windows-x64-portable\\lightcraft-cli.exe"
+    },
+    "mode": "headless",
+    "photo": {
+      "id": 1,
+      "filename": "_MG_0153.CR2",
+      "kind": "raw",
+      "format": "CR2",
+      "width": 3888,
+      "height": 2592,
+      "process": 19,
+      "history": []
+    },
+    "revision": "sha256:cf61b2eb1215a903a5b50820bdcdb3034d1ff7cf8d0022d6141a7e58baac1c67",
+    "selection": {
+      "active": 1,
+      "ids": [
+        1
+      ]
+    },
+    "singleSelection": true
+  },
+  "baseline": {
+    "revision": "sha256:cf61b2eb1215a903a5b50820bdcdb3034d1ff7cf8d0022d6141a7e58baac1c67",
+    "metrics": {
+      "lumaMean": 0.421691,
+      "lumaMedian": 0.462745,
+      "lumaP5": 0.035294,
+      "lumaP95": 0.588235,
+      "lumaSpread": 0.552941,
+      "shadowClip": 0.033649,
+      "highlightClip": 0,
+      "clippedWhite": 0,
+      "clippedBlack": 0,
+      "rMean": 0.546081,
+      "gMean": 0.401099,
+      "bMean": 0.263624,
+      "colorCastRB": 0.282457,
+      "colorCastGM": -0.003753,
+      "rClipHigh": 0,
+      "gClipHigh": 0,
+      "bClipHigh": 0,
+      "rClipLow": 0,
+      "gClipLow": 0.000069,
+      "bClipLow": 0.040981,
+      "skinShare": 0.61969,
+      "vectorscopeReach": 0.6
+    }
+  },
+  "target": {
+    "medianLuma": [
+      0.5,
+      0.56
+    ],
+    "highlightClipMax": 0.02,
+    "shadowClipMax": 0.05
+  },
+  "optimized": {
+    "iterations": 1,
+    "stoppedReason": "target_met",
+    "pass": true,
+    "loss": 0,
+    "finalRevision": "sha256:64b8e61d4e14d3d56e68681d97f73f5a3f6cb48ac59e6e432e3f0cf076eacaba",
+    "finalMetrics": {
+      "lumaMean": 0.467513,
+      "lumaMedian": 0.513725,
+      "lumaP5": 0.05098,
+      "lumaP95": 0.635294,
+      "lumaSpread": 0.584314,
+      "shadowClip": 0.013158,
+      "highlightClip": 0,
+      "clippedWhite": 0,
+      "clippedBlack": 0,
+      "rMean": 0.602033,
+      "gMean": 0.444907,
+      "bMean": 0.297075,
+      "colorCastRB": 0.304958,
+      "colorCastGM": -0.004646,
+      "rClipHigh": 0,
+      "gClipHigh": 0,
+      "bClipHigh": 0,
+      "rClipLow": 0,
+      "gClipLow": 0.000069,
+      "bClipLow": 0.039771,
+      "skinShare": 0.619465,
+      "vectorscopeReach": 0.6
+    },
+    "steps": [
+      {
+        "iteration": 1,
+        "control": "light.exposure",
+        "delta": 0.25,
+        "field": "medianLuma",
+        "metricBefore": 0.462745,
+        "metricAfter": 0.513725,
+        "lossBefore": 0.138794,
+        "lossAfter": 0,
+        "revision": "sha256:64b8e61d4e14d3d56e68681d97f73f5a3f6cb48ac59e6e432e3f0cf076eacaba"
+      }
+    ],
+    "bestRestored": false
+  },
+  "recipe": {
+    "id": "rcp_0lys79r"
+  },
+  "export": {
+    "photoId": 1,
+    "revision": "sha256:64b8e61d4e14d3d56e68681d97f73f5a3f6cb48ac59e6e432e3f0cf076eacaba",
+    "files": [
+      {
+        "path": "E:\\DSHworkspaces\\调色Agent\\.lightcraft-ai-data\\raw-acceptance\\grading-run\\exports\\canon-eos40d-lossacceptance-2048.jpg",
+        "width": 2048,
+        "height": 1365,
+        "bytes": 625349
+      }
+    ]
+  }
+}

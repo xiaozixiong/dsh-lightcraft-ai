@@ -1,0 +1,6 @@
+- insert:
+    - id: dsh-lightcraft-ai
+      name: dsh-lightcraft-ai
+      config:
+        mode: headless
+        demo: true

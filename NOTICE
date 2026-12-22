@@ -1,0 +1,17 @@
+dsh-lightcraft-ai
+Copyright (c) 2026 cyberbear
+
+Licensed under the MIT + NO CLAUDE License (MITNC-1.0).
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+Full license text: see LICENSE. Canonical license text: https://github.com/the-shop/mitnc
+
+This is a source-available license, not an OSI-approved open source license.
+Section 2 (NO CLAUDE EXCLUSION) is part of the license and must be preserved in
+all copies, redistributions, sublicenses, and derivative works.
+
+Third-party components:
+- LightCraft (https://github.com/storytold/lightcraft) is licensed under
+  MIT OR Apache-2.0. It is an external program that this project drives through
+  its CLI and MCP server; it is NOT bundled, modified, or relicensed here.
+- DeepSeek Harness (DSH) is the host runtime; it is not bundled here.
+See THIRD_PARTY_NOTICES.md for details.

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Syntax check
+        shell: bash
+        run: |
+          node --check index.js
+          for f in src/core/*.js src/engine/*.js src/host/*.js src/runtime.js scripts/*.mjs; do node --check "$f"; done
+      - name: Unit tests
+        run: node --test test/unit/core.test.mjs test/unit/optimizer.test.mjs
+
+  engine-contract:
+    name: LightCraft v0.23.0 contract (Windows)
+    runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch LightCraft v0.23.0 portable (SHA256 verified)
+        run: node scripts/fetch-lightcraft.mjs v0.23.0 .tools
+      - name: Extract portable build
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem .tools -Filter 'lightcraft-0.23.0-windows-x64-portable.zip' | Select-Object -First 1
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath .tools/lightcraft-0.23.0 -Force
+      - name: Integration tests
+        shell: pwsh
+        run: |
+          $env:LIGHTCRAFT_CLI = (Get-ChildItem .tools/lightcraft-0.23.0 -Recurse -Filter lightcraft-cli.exe | Select-Object -First 1).FullName
+          node --test test/integration/lightcraft-mcp.test.mjs test/integration/advanced.test.mjs

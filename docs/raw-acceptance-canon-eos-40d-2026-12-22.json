@@ -1,0 +1,46 @@
+{
+  "schema": "dsh-color.raw-acceptance/v1",
+  "createdAt": "2026-12-22T04:10:37.442Z",
+  "engineVersion": "0.23.0",
+  "inputs": [
+    "E:\\DSHworkspaces\\调色Agent\\.lightcraft-ai-data\\raw-acceptance\\samples\\_MG_0153.CR2"
+  ],
+  "results": [
+    {
+      "photoId": 1,
+      "fileName": "_MG_0153.CR2",
+      "format": "CR2",
+      "width": 3888,
+      "height": 2592,
+      "previewOnly": null,
+      "revision": "sha256:cf61b2eb1215a903a5b50820bdcdb3034d1ff7cf8d0022d6141a7e58baac1c67",
+      "metrics": {
+        "lumaMean": 0.421691,
+        "lumaMedian": 0.462745,
+        "lumaP5": 0.035294,
+        "lumaP95": 0.588235,
+        "lumaSpread": 0.552941,
+        "shadowClip": 0.033649,
+        "highlightClip": 0,
+        "clippedWhite": 0,
+        "clippedBlack": 0,
+        "rMean": 0.546081,
+        "gMean": 0.401099,
+        "bMean": 0.263624,
+        "colorCastRB": 0.282457,
+        "colorCastGM": -0.003753,
+        "rClipHigh": 0,
+        "gClipHigh": 0,
+        "bClipHigh": 0,
+        "rClipLow": 0,
+        "gClipLow": 0.000069,
+        "bClipLow": 0.040981,
+        "skinShare": 0.61969,
+        "vectorscopeReach": 0.6
+      },
+      "previewPath": "E:\\DSHworkspaces\\调色Agent\\.lightcraft-ai-data\\raw-acceptance\\previews\\photo-1-cf61b2eb1215.jpg",
+      "exportPath": "E:\\DSHworkspaces\\调色Agent\\.lightcraft-ai-data\\raw-acceptance\\exports\\raw-acceptance-1-1797912635873.jpg",
+      "ok": true
+    }
+  ]
+}

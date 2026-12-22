@@ -1,0 +1,11 @@
+# Downloaded engine binaries (never commit; fetch from official releases)
+.tools/
+# Local runtime data (exports, recipes, previews, logs, temp)
+.lightcraft-ai-data/
+# Test scratch data
+.test-data/
+.scratch/
+node_modules/
+dist/
+coverage/
+*.log
