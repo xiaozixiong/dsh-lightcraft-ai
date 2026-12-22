@@ -211,4 +211,4 @@ LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目**不�
 - 许可审计：`docs/LICENSE-AUDIT.md`（LICENSE 与上游 MITNC 文本仅版权行不同；资源许可原文在 `resources/licenses/`）。
 - 发布清单：`docs/RELEASE-CHECKLIST.md` · Release Notes：`docs/RELEASE-NOTES-v0.1.0.md` · 变更：`CHANGELOG.md`。
 - 机器检查：`npm run release:check`；打包含 `resources/`、`docs/`、`scripts/`、`assets/`、`.dsh/`。
-- 已发布到 GitHub：<https://github.com/xiaozixiong/dsh-lightcraft-ai>（main 分支 + annotated tag `v0.1.0`）；GitHub Actions `CI` run 3 completed successfully；GitHub Release 页面尚未创建。
+- 已发布到 GitHub：<https://github.com/xiaozixiong/dsh-lightcraft-ai>（main 分支 + annotated tag `v0.1.0`）；GitHub Actions `CI` badge passing（latest commit checks 全部 job succeeded）；GitHub Release 页面尚未创建。

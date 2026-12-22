@@ -11,6 +11,6 @@ Date: 2026-12-22 · Version: `dsh-lightcraft-ai@0.1.0`
 | Look library | release-check assertions | 20 looks, 9 families, unique ids; director sample 30 / 10 schools; MIT texts present |
 | License | `docs/LICENSE-AUDIT.md` | local SHA-256 `1b4176…502d6f`; upstream SHA-256 `2090f6…9dfb71`; normalized equal after copyright line |
 | Git | local repo + origin | `origin` = https://github.com/xiaozixiong/dsh-lightcraft-ai.git; `main` and annotated tag `v0.1.0` pushed 2026-12-22 (remote refs verified) |
-| Remote CI | GitHub Actions `.github/workflows/ci.yml` | CI run 3 completed successfully (run page reachable; API rate-limited for extra runs) |
+| Remote CI | GitHub Actions `.github/workflows/ci.yml` | `CI` badge passing; latest commit checks page shows all jobs succeeded (3 job success markers) |
 
 The release gate script is `scripts/release-check.mjs` and is safe to run offline. `docs/RELEASE-CHECKLIST.md` lists remaining external follow-ups.
