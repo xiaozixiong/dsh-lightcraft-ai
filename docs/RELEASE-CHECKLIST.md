@@ -1,6 +1,6 @@
 # Release checklist — dsh-lightcraft-ai v0.1.0 (M6)
 
-Date: 2026-12-22. Owner: cyberbear. Status: **local release ready**.
+Date: 2026-12-22. Owner: cyberbear. Status: **published to GitHub** — https://github.com/xiaozixiong/dsh-lightcraft-ai (main + tag `v0.1.0`).
 
 | Exit criterion (design §12 M6) | Evidence | Status |
 |---|---|---|
@@ -12,11 +12,12 @@ Date: 2026-12-22. Owner: cyberbear. Status: **local release ready**.
 | Tests | `npm test` → 18 tests, 18 pass, 0 fail on 2026-12-22 | ✅ |
 | Release gate | `npm run release:check` → `ok: true`, checks 40, passed 40 | ✅ |
 | Package content | `npm pack --dry-run --json` → 54 entries, 1,036,233 bytes; includes resources/, docs/, scripts/, assets/, .dsh/ | ✅ |
-| Version + tag | `package.json` 0.1.0, `CHANGELOG.md`, `docs/RELEASE-NOTES-v0.1.0.md`; annotated git tag `v0.1.0` | ✅ local |
+| Version + tag | `package.json` 0.1.0, `CHANGELOG.md`, `docs/RELEASE-NOTES-v0.1.0.md`; annotated git tag `v0.1.0`; origin main pushed | ✅ |
+| GitHub repository | https://github.com/xiaozixiong/dsh-lightcraft-ai — `main` branch + `v0.1.0` tag pushed 2026-12-22 | ✅ |
 
-## Not yet possible / external follow-ups
+## Remaining external follow-ups
 
-- No GitHub remote was provided, so no push / release upload was performed. Creating the remote repository and repository settings is a user/owner action.
+- GitHub Release page/assets not uploaded; only the repository refs are pushed.
 - Remote CI has not actually run (the workflow is committed-ready, tested locally via unit commands only).
 - Owner's own camera RAW, GPU full-resolution timing, Client panel and optional VLM review remain out of scope for v0.1.0 (see README Known limitations).
 
