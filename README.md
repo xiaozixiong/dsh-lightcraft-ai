@@ -3,6 +3,8 @@
 > AI color-grading copilot for [LightCraft](https://github.com/storytold/lightcraft), packaged as a **DeepSeek Harness (DSH)** Host plugin.
 >
 > 许可：[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc) · SPDX `LicenseRef-MITNC-1.0` · 版权人 cyberbear · 详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)
+>
+> 仓库：<https://github.com/xiaozixiong/dsh-lightcraft-ai> · Issues：<https://github.com/xiaozixiong/dsh-lightcraft-ai/issues>
 
 **一句话**：在 DSH 对话里用自然语言调色。插件先用**领域审美资源库**（覆盖电影、胶片、人像、风光、情绪、风格化等）推荐 Look，再把意图变成**经过校验的 LightCraft 参数**，经 LightCraft 原生 MCP 服务写入 RAW 显影管线，读取客观指标迭代，导出成片并保存可复现的调色配方。
 

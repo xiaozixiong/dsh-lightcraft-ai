@@ -5,6 +5,14 @@
   "type": "module",
   "description": "AI color-grading copilot for LightCraft, exposed to DeepSeek Harness as guarded grade_* tools over LightCraft's MCP server.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiaozixiong/dsh-lightcraft-ai.git"
+  },
+  "homepage": "https://github.com/xiaozixiong/dsh-lightcraft-ai#readme",
+  "bugs": {
+    "url": "https://github.com/xiaozixiong/dsh-lightcraft-ai/issues"
+  },
   "engines": {
     "dsh": "^0.3.0-rc.4"
   },
