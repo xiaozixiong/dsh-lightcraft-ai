@@ -11,7 +11,7 @@ Date: 2026-12-22. Owner: cyberbear. Status: **local release ready**.
 | CI configured | `.github/workflows/ci.yml` — unit on Windows + Ubuntu, engine contract on Windows (v0.23.0 SHA-verified download) | ✅ (local run; no remote runner yet) |
 | Tests | `npm test` → 18 tests, 18 pass, 0 fail on 2026-12-22 | ✅ |
 | Release gate | `npm run release:check` → `ok: true`, checks 40, passed 40 | ✅ |
-| Package content | `npm pack --dry-run --json` → 53 entries, 1,035,120 bytes; includes resources/, docs/, scripts/, assets/, .dsh/ | ✅ |
+| Package content | `npm pack --dry-run --json` → 54 entries, 1,036,233 bytes; includes resources/, docs/, scripts/, assets/, .dsh/ | ✅ |
 | Version + tag | `package.json` 0.1.0, `CHANGELOG.md`, `docs/RELEASE-NOTES-v0.1.0.md`; annotated git tag `v0.1.0` | ✅ local |
 
 ## Not yet possible / external follow-ups
