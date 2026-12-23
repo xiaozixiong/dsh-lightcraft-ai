@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "LightCraft color grading",
-    "description": "Drive LightCraft's RAW development pipeline with guarded grade_* tools: measure, validate, apply, evaluate, export, and save reproducible recipes over LightCraft's MCP server."
+    "description": "Drive LightCraft's RAW development pipeline with guarded grade_* tools: measure, validate, apply, evaluate, export, and save reproducible recipes over LightCraft's MCP server — plus portrait tools for skin measurement, face detection, local masks, retouching, portrait workflow and delivery export."
   }
 }

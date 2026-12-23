@@ -6,9 +6,9 @@
 >
 > 仓库：<https://github.com/xiaozixiong/dsh-lightcraft-ai> · Issues：<https://github.com/xiaozixiong/dsh-lightcraft-ai/issues>
 
-**用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 20 种风格中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
+**用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 26 种风格（含 6 种人像专用）中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.2.0**（2026-12-22）。
+> 当前版本 **v0.3.0**（2026-12-23）。
 
 ---
 
@@ -17,31 +17,31 @@
 | 能力 | 状态 |
 |---|---|
 | 基础调色（曝光、对比、白平衡、裁剪保护） | ✅ 可用 |
-| 风格推荐与一键套用（20 种 Look、30 组导演配色） | ✅ 可用 |
+| 风格推荐与一键套用（26 种 Look、30 组导演配色） | ✅ 可用 |
 | 自动数值优化、回滚、配方保存与复用 | ✅ 可用，优化器会记住每次学到的参数响应，越用越快 |
 | 调前 / 调后对比预览 | ✅ 可用 |
 | 参考图取色、无头批量处理 | ✅ 可用 |
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
 | 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 图形面板、AI 看图评审 | ⬜ 未实现 |
-| 人像深度适配 | 📝 计划中（v0.3.0，尚未开始开发），见下方[更新计划](#更新计划) |
+| 人像深度适配（肤色测量、人脸定位、蒙版、修饰、人像风格、工作流、交付导出） | ✅ 可用（v0.3.0） |
 
-测试 27/27 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+测试 43/43 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
 
 ## 更新计划
 
-### v0.3.0 — 人像深度适配（计划中，尚未开始开发）
+### v0.3.0 — 人像深度适配（已发布，2026-12-23）
 
-下一版将聚焦人像调色。目前已完成 LightCraft 人像能力的调研并写好详细方案，计划包括：
+v0.3.0 已发布，聚焦人像调色：新增 12 个新人像工具（工具总数 35）与 6 种人像专用 Look（共 26 种）。主要能力：
 
 - **肤色可测量**：只读渲染预览并取样额头与双颊的肤色，能识别过曝等无法判断的情况，不修改照片。
-- **人脸定位**：自动检测（已实测 LightCraft 的 YuNet 检测模型能在测试人像上定位人脸与眼部、鼻尖、嘴角）或手动指定位置。
+- **人脸定位**：自动检测（LightCraft 的 YuNet 检测模型）或手动指定位置；检测结果只存在会话内存。
 - **肤色保护与调整**：套用风格时保护肤色不被带偏，并按需用色彩混合器校正肤色。
-- **局部调整**：用蒙版只调脸不调背景。
+- **局部调整**：用椭圆 / 线性 / 亮度范围 / 颜色范围蒙版只调脸不调背景（LightCraft v0.23.0 没有矩形蒙版）。
 - **瑕疵与红眼**：自动找出瑕疵后先报告位置，经确认再修复；支持红眼修正。
-- **人像风格与工作流**：新增人像专用风格，提供一键人像调色流程，以及头像、社交媒体、冲印等常用裁剪导出预设。
+- **人像风格与工作流**：6 种人像专用风格、一键人像调色流程，以及头像、社交媒体、证件照、冲印等裁剪导出预设。
 
-详细方案、验收标准与风险见 [docs/ROADMAP-0.3.0.md](docs/ROADMAP-0.3.0.md)。本次只更新了计划文档与 README，没有改动代码；当前可用版本仍为 v0.2.0。
+详细方案与验收标准见 [docs/ROADMAP-0.3.0.md](docs/ROADMAP-0.3.0.md)，发布说明见 [docs/RELEASE-NOTES-v0.3.0.md](docs/RELEASE-NOTES-v0.3.0.md)。
 
 ## 实操流程回顾（2026-12-22）
 
@@ -57,8 +57,9 @@
 
 插件内置一套风格知识库，位于 [resources/](resources/README.md)：
 
-- **20 种 Look**（[looks.json](resources/looks.json)）：电影感、胶片、人像、风光、情绪、风格化、极简、纪实、季节 9 大类，每种附带配色色板、可量化的调色目标和适用场景。
+- **26 种 Look**（[looks.json](resources/looks.json)）：电影感、胶片、人像、风光、情绪、风格化、极简、纪实、季节 9 大类（含 6 种人像专用 Look），每种附带配色色板、可量化的调色目标和适用场景。
 - **30 组导演配色**（[palettes.director-sample-30.json](resources/palettes.director-sample-30.json)）：10 个电影流派各 3 位导演的 6 色方案，来自 MIT 许可的 [awesome-director-color-palettes](https://github.com/andrew123431/awesome-director-color-palettes)。
+- **肤色参考**（[skin-tones.json](resources/skin-tones.json)）：Monk Skin Tone Scale 的 10 个参考色（CC BY 4.0，Ellis Monk with Google），用作肤色自然度评分的软参考。
 
 使用方式：`grade_look_recommend` 会测量当前照片，给每种 Look 打一个 0–100 的匹配分并说明差距在哪；选定后用 `grade_look_apply` 自动调到目标。`matchScore` 只表示“与该风格的接近程度”，不是照片好坏的评分，最终效果仍需你亲自过目。来源与许可见 [resources/SOURCES.md](resources/SOURCES.md)。
 
@@ -107,21 +108,25 @@ libraryPath: "D:/Photos/LightCraft Library"
 
 ## 工具一览
 
-共 23 个工具，全部以 `grade_` 开头：
+共 35 个工具，全部以 `grade_` 开头：
 
 | 类别 | 工具 | 作用 |
 |---|---|---|
 | 状态 | `grade_status` / `grade_catalog` | 查看引擎连接、当前照片、可用控制项 |
 | 风格 | `grade_look_list` / `grade_look_get` / `grade_look_palette` | 浏览内置 Look 与导演配色 |
-| 风格 | `grade_look_recommend` | 测量当前照片，给各 Look 打分排名 |
+| 风格 | `grade_look_recommend` | 测量当前照片，给各 Look 打分排名（人像会自动优先推荐适合人像的风格） |
 | 风格 | `grade_look_apply` | 把选定 Look 自动调到目标 |
-| 测量 | `grade_measure` / `grade_evaluate` | 读取亮度、对比、色偏、裁剪等指标并对照目标评估 |
-| 编辑 | `grade_apply` / `grade_plan_check` | 校验并原子写入参数；一步可撤销 |
+| 测量 | `grade_measure` / `grade_evaluate` | 读取亮度、对比、色偏、裁剪等指标并对照目标评估（支持 `skinTone` 软目标） |
+| 编辑 | `grade_apply` / `grade_plan_check` | 校验并原子写入参数；一步可撤销（可开 `protectSkin` 肤色保护） |
 | 编辑 | `grade_optimize` / `grade_auto` / `grade_rollback` | 自动收敛到数值目标；套用 Auto；回滚到基线或最佳状态 |
 | 预览 | `grade_preview` | 渲染当前效果，并与调色前对比；对比过程不留历史记录 |
 | 配方 | `grade_recipe_save` / `grade_recipe_list` / `grade_recipe_get` / `grade_recipe_apply` | 保存、查看、复用调色配方 |
 | 输出 | `grade_export` | 导出成片到 `exports/`，默认全分辨率 JPEG |
 | 进阶 | `grade_reference_stats` / `grade_batch` | 测量参考图；无头模式批量套用配方 |
+| 人像·测量 | `grade_skin_measure` / `grade_face_detect` / `grade_face_set` | 只读肤色取样评分；YuNet 人脸检测（仅会话内存）或手动脸框 |
+| 人像·蒙版 | `grade_mask_add` / `grade_mask_adjust` / `grade_mask_list` / `grade_mask_delete` | 局部蒙版（椭圆 / 线性 / 亮度范围 / 颜色范围） |
+| 人像·修饰 | `grade_retouch_blemishes` / `grade_retouch_spots` / `grade_retouch_redeye` | 瑕疵候选先报告再确认；手动修复点；红眼修正 |
+| 人像·流程 | `grade_portrait_workflow` / `grade_portrait_export` | 分步人像工作流；头像 / 社媒 / 证件照 / 冲印裁剪导出 |
 | 会话 | `grade_session_reset` | 清空插件的基线记录，可选同时清空优化器记忆 |
 
 所有写工具只作用于当前单选的一张照片。
@@ -141,11 +146,15 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 
 - 导出文件只写入 `<dataRoot>/exports/`，预览图写入 `<dataRoot>/previews/`（只保留最新 200 张），都不碰原图，也不写 LightCraft 图库目录。
 - 优化器学到的参数响应保存在 `<dataRoot>/calibration/`，只记录“某个滑块动多少、某个指标变多少”，不含照片内容。
+- 人脸检测结果和肤色读数只保存在插件会话内存，不写入配方、导出或日志；重新检测或重启会话即消失。
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
-## 已知限制（v0.2.0）
+## 已知限制（v0.3.0）
 
+- 自动人脸检测与自动找瑕疵需要 LightCraft 安装 YuNet 人脸检测模型。模型缺失时请用 `grade_face_set` 手动给出脸框（肤色取样改为按矩形估算）与 `grade_retouch_spots` 手动添加修复点，其余功能不受影响。
+- LightCraft v0.23.0 没有矩形蒙版，只有椭圆（radial）等形状；导出不会放大超过裁剪后的原始像素（预设长边只是上限）。
+- 肤色自然度评分是对公开肤色参考（Monk Skin Tone Scale）的软参考，不是审美或正确性判断。
 - LightCraft 本身仍在 alpha 阶段，部分 RAW 只能用相机内嵌预览显影，导出前请核对成片。
 - 自动优化器需要积累两次一致的样本后才会用记忆的响应来定步长，前两次仍按默认步长走；复杂风格（曲线、局部蒙版）仍需逐步手动调整。
 - 插件重启后会丢失“调色前”的记录，此时无法用对比预览或一键回滚，需要用 LightCraft 自带的历史面板。
@@ -172,6 +181,7 @@ LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目不包�
 
 ## 发布
 
+- v0.3.0（2026-12-23）：人像深度适配：肤色只读测量、人脸定位、肤色保护、局部蒙版、瑕疵/红眼、6 种人像风格、人像工作流与交付导出。发布说明见 [docs/RELEASE-NOTES-v0.3.0.md](docs/RELEASE-NOTES-v0.3.0.md)。
 - v0.2.0（2026-12-22）：调前调后对比预览、优化器记住参数响应、实时模式在真实图库上完成验收。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 - v0.1.0：首个公开版本，22 个工具、审美资源库、许可审计。发布说明见 [docs/RELEASE-NOTES-v0.1.0.md](docs/RELEASE-NOTES-v0.1.0.md)。
 - 源码：<https://github.com/xiaozixiong/dsh-lightcraft-ai> · 许可审计：[docs/LICENSE-AUDIT.md](docs/LICENSE-AUDIT.md)

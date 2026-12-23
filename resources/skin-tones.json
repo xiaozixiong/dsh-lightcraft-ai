@@ -1,0 +1,57 @@
+{
+  "schema": "dsh-color.skin-tones/v1",
+  "version": "1.0.0",
+  "updatedAt": "2026-12-23",
+  "source": {
+    "name": "Monk Skin Tone Scale (MST)",
+    "author": "Ellis Monk (developed with Google)",
+    "url": "https://skintone.google",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "whatWasUsed": "The ten published MST swatch hex values (MST1-MST10). Luma, hue and chroma were computed for this project from those sRGB values; the scoring curve and tolerances are original editorial choices, not part of the MST scale."
+  },
+  "notes": [
+    "The MST is an open-source 10-shade scale describing human skin colour. It is a design/research palette, not a measurement of a specific person.",
+    "Real skin under real light differs from flat swatches: white balance, exposure, makeup, shadows and camera rendering all shift the reading. The score therefore describes closeness to a broad common range, not beauty or correctness.",
+    "A score only exists when at least two sample points are unclipped and consistent. Overexposed or underexposed samples return 'unavailable' with a reason instead of a number.",
+    "Mild warming can move skin toward a deeper MST swatch and keep a high score; that is expected because the range covers many complexions. Use the reported hue/luma/chroma values, not the score alone, to judge a cast."
+  ],
+  "units": {
+    "luma": "Rec.709 luma of the 8-bit sRGB preview, 0..255",
+    "hue": "HSV hue in degrees, 0..360",
+    "chroma": "(max(R,G,B)-min(R,G,B))/255, 0..1"
+  },
+  "groups": [
+    { "id": "light", "label": "浅肤色", "mst": ["MST1", "MST2", "MST3", "MST4"] },
+    { "id": "medium", "label": "中等肤色", "mst": ["MST5", "MST6"] },
+    { "id": "dark", "label": "深肤色", "mst": ["MST7", "MST8", "MST9", "MST10"] }
+  ],
+  "swatches": [
+    { "id": "MST1", "group": "light", "hex": "#f6ede4", "rgb": [246, 237, 228], "luma": 238.3, "hue": 30.0, "chroma": 0.071 },
+    { "id": "MST2", "group": "light", "hex": "#f3e7db", "rgb": [243, 231, 219], "luma": 232.7, "hue": 30.0, "chroma": 0.094 },
+    { "id": "MST3", "group": "light", "hex": "#f7ead0", "rgb": [247, 234, 208], "luma": 234.9, "hue": 40.0, "chroma": 0.153 },
+    { "id": "MST4", "group": "light", "hex": "#eadaba", "rgb": [234, 218, 186], "luma": 219.1, "hue": 40.0, "chroma": 0.188 },
+    { "id": "MST5", "group": "medium", "hex": "#d7bd96", "rgb": [215, 189, 150], "luma": 191.7, "hue": 36.0, "chroma": 0.255 },
+    { "id": "MST6", "group": "medium", "hex": "#a07e56", "rgb": [160, 126, 86], "luma": 130.3, "hue": 32.4, "chroma": 0.290 },
+    { "id": "MST7", "group": "dark", "hex": "#825c43", "rgb": [130, 92, 67], "luma": 98.3, "hue": 23.8, "chroma": 0.247 },
+    { "id": "MST8", "group": "dark", "hex": "#604134", "rgb": [96, 65, 52], "luma": 70.7, "hue": 17.7, "chroma": 0.173 },
+    { "id": "MST9", "group": "dark", "hex": "#3a312a", "rgb": [58, 49, 42], "luma": 50.4, "hue": 26.3, "chroma": 0.063 },
+    { "id": "MST10", "group": "dark", "hex": "#292420", "rgb": [41, 36, 32], "luma": 36.8, "hue": 26.7, "chroma": 0.035 }
+  ],
+  "scoring": {
+    "lumaTolerance": 80,
+    "chromaTolerance": 0.14,
+    "lumaWeight": 0.6,
+    "chromaWeight": 1.0,
+    "hueWeight": 1.0,
+    "hueTolerance": 15,
+    "plausibleHueRange": [0, 40],
+    "curve": 1.1,
+    "bands": [
+      { "id": "natural", "label": "自然", "min": 80 },
+      { "id": "mostly-natural", "label": "基本自然", "min": 60 },
+      { "id": "off", "label": "偏离常见范围", "min": 40 },
+      { "id": "strongly-off", "label": "明显偏离", "min": 0 }
+    ]
+  }
+}

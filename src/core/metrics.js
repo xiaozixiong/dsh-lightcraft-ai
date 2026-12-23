@@ -114,3 +114,63 @@ export function metricsMeta() {
     units: 'luma and channel means are fractions of 1 (0 dark .. 1 bright); colorCastRB = rMean-bMean; colorCastGM = gMean-(rMean+bMean)/2; clips are fractions of pixels',
   };
 }
+
+/**
+ * Column-band statistics from photo.waveform {cells:true}. The waveform is one-dimensional per column (no vertical
+ * information), so a band of columns cannot isolate a face rectangle: it includes everything above and below it.
+ * Only the horizontal range [left, right] (normalized 0..1, left < right) is honoured.
+ */
+export function computeColumnMetrics(waveform, left, right, thresholds = {}) {
+  if (!waveform || typeof waveform !== 'object') throw new TypeError('waveform result required');
+  if (typeof left !== 'number' || !Number.isFinite(left) || typeof right !== 'number' || !Number.isFinite(right)) {
+    throw new TypeError('column band left/right must be finite numbers');
+  }
+  if (left < 0 || right > 1 || !(left < right)) throw new TypeError('column band must satisfy 0 <= left < right <= 1');
+  const levels = waveform.levels;
+  const columns = waveform.columns;
+  const counts = waveform.counts;
+  if (!Number.isInteger(levels) || !Number.isInteger(columns) || !Array.isArray(counts) || counts.length !== levels * columns) {
+    throw new TypeError('waveform counts must be a levels × columns matrix');
+  }
+  const t = { ...DEFAULT_THRESHOLDS, ...thresholds };
+  const total = Number.isFinite(waveform.total) && waveform.total > 0 ? waveform.total : counts.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) throw new TypeError('waveform total must be positive');
+  const start = Math.max(0, Math.min(columns - 1, Math.floor(left * columns)));
+  const end = Math.max(start, Math.min(columns - 1, Math.ceil(right * columns) - 1));
+  const topDown = new Array(levels).fill(0);
+  for (let row = 0; row < levels; row++) {
+    let s = 0;
+    const base = row * columns;
+    for (let col = start; col <= end; col++) s += counts[base + col] || 0;
+    topDown[row] = s;
+  }
+  const bandTotal = topDown.reduce((a, b) => a + b, 0);
+  if (!(bandTotal > 0)) throw new TypeError('selected columns contain no pixels');
+  const asc = topDown.slice().reverse();
+  const stats = histogramStats(asc, bandTotal);
+  const valueAt = (i) => i / (levels - 1);
+  let shadowClip = 0;
+  let highlightClip = 0;
+  for (let i = 0; i < levels; i++) {
+    const v = valueAt(i);
+    if (v <= t.lumaShadow + 1e-9) shadowClip += asc[i] / bandTotal;
+    if (v >= t.lumaHighlight - 1e-9) highlightClip += asc[i] / bandTotal;
+  }
+  const p5 = stats.pick(0.05);
+  const p95 = stats.pick(0.95);
+  return {
+    left,
+    right,
+    columns: { start, end, count: end - start + 1, total: columns },
+    pixels: bandTotal,
+    pixelShare: round6(bandTotal / total),
+    lumaMean: round6(stats.mean),
+    lumaMedian: round6(stats.pick(0.5)),
+    lumaP5: round6(p5),
+    lumaP95: round6(p95),
+    lumaSpread: round6(p95 - p5),
+    shadowClip: round6(shadowClip),
+    highlightClip: round6(highlightClip),
+    note: 'column-band statistics only: the waveform has no vertical axis, so pixels above and below the face inside these columns are included',
+  };
+}

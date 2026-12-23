@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GradeError } from './core/errors.js';
 import { LightcraftAdapter } from './engine/adapter.js';
 
-export const PLUGIN_VERSION = '0.2.0';
+export const PLUGIN_VERSION = '0.3.0';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_DIR = path.resolve(here, '..');
@@ -135,7 +135,8 @@ export class GradingRuntime {
   session(photoId) {
     let s = this.sessions.get(photoId);
     if (!s) {
-      s = { photoId, baseline: null, best: null, startedAt: new Date().toISOString() };
+      // faces and lastSkin live only in this in-memory session: never written to recipes, exports, logs or disk.
+      s = { photoId, baseline: null, best: null, faces: null, lastSkin: null, startedAt: new Date().toISOString() };
       this.sessions.set(photoId, s);
     }
     return s;

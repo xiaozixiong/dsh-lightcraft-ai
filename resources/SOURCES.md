@@ -9,6 +9,14 @@ Research date: 2026-12-22. All GitHub repositories are pinned to the commit cons
 | [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) | `dd6b3ff2131c3c52ffabcc72196d71d73e717a2c` | MIT | Reviewed for film-emulation colour-science vocabulary only; no data copied. | — |
 | [seunghyuns98/VideoColorGrading](https://github.com/seunghyuns98/VideoColorGrading) | (reviewed 2026-12-22) | Apache-2.0 | Reviewed for reference-based grading terminology only; no model/code copied. | — |
 
+## Skin tone reference
+
+| Source | License | What was taken | File |
+|---|---|---|---|
+| [Monk Skin Tone Scale (MST)](https://skintone.google) — Ellis Monk, developed with Google | CC BY 4.0 | The 10 reference swatch HEX values (MST1–MST10) and their light/medium/dark grouping, with luma/hue/chroma derived from the published sRGB values. Used as a soft reference for the skin naturalness score. | `skin-tones.json` |
+
+The scoring thresholds and formula in `skin-tones.json` (`scoring`) are original editorial choices for this project, not part of the MST publication. The scale is a colour reference, not a beauty standard; scores describe distance from a broad common range only. Attribution: Monk Skin Tone Scale by Ellis Monk, developed with Google, CC BY 4.0 (https://skintone.google).
+
 ## Reviewed but not used
 
 - [Mark-Rouleau/Film-Emulations](https://github.com/Mark-Rouleau/Film-Emulations): repository code is MIT but its profiles/presets/recipes are CC BY-NC 4.0. Its content is not copied or transformed here.

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { GradeError } from './errors.js';
+import { hueDistance } from './skin-sampler.js';
+import { loadSkinToneLibrary } from './skin.js';
 
 const LOOKS_PATH = fileURLToPath(new URL('../../resources/looks.json', import.meta.url));
 const PALETTES_PATH = fileURLToPath(new URL('../../resources/palettes.director-sample-30.json', import.meta.url));
@@ -17,6 +19,9 @@ const CAP_OF = { shadowClipMax: 'shadowClip', highlightClipMax: 'highlightClip',
 const RANGE_WEIGHT = { medianLuma: 1, meanLuma: 0.5, contrastSpread: 0.8, warmth: 1, greenMagenta: 0.8, skinShare: 0.4 };
 const CAP_WEIGHT = 2;
 const COLOR_FIELDS = new Set(['warmth', 'greenMagenta', 'skinShare']);
+const SKIN_RANGE_WEIGHT = { luma: 0.8, hue: 1.1, chroma: 0.9, minScore: 1.2 };
+const SKIN_NUMBER_TOLERANCE = { luma: 5, hue: 3, chroma: 0.02 };
+const SKIN_GAP_SPAN = { luma: 30, hue: 12, chroma: 0.06 };
 
 let _looks;
 let _palettes;
@@ -45,7 +50,7 @@ export function listLooks({ family, query, limit } = {}) {
     .filter((l) => !family || l.family === family || lower(l.familyLabel ?? '') === lower(family))
     .filter((l) => matchesQuery(lower([l.id, l.name, l.nameEn, l.family, l.summary, ...(l.tags ?? [])].join(' ')), query))
     .slice(0, Math.max(1, Math.min(100, limit ?? 100)))
-    .map((l) => ({ id: l.id, name: l.name, nameEn: l.nameEn, family: l.family, familyLabel: (lib.families.find((f) => f.id === l.family) ?? {}).label ?? l.family, tags: l.tags, summary: l.summary, monochrome: l.monochrome === true, paletteName: l.palette?.name }));
+    .map((l) => ({ id: l.id, name: l.name, nameEn: l.nameEn, family: l.family, familyLabel: (lib.families.find((f) => f.id === l.family) ?? {}).label ?? l.family, tags: l.tags, summary: l.summary, monochrome: l.monochrome === true, paletteName: l.palette?.name, portraitFriendly: l.portraitFriendly ?? null, portraitNote: l.portraitNote ?? null, suitableSkin: l.suitableSkin ?? null }));
   return { schema: lib.schema, version: lib.version, updatedAt: lib.updatedAt, count: out.length, total: lib.looks.length, families: lib.families, looks: out };
 }
 
@@ -79,6 +84,37 @@ export function scoreLook(metrics, look) {
   const strengths = [];
   for (const [field, raw] of Object.entries(look.targets ?? {})) {
     if (look.monochrome && COLOR_FIELDS.has(field)) continue;
+    if (field === 'skinTone') {
+      if (look.monochrome) continue;
+      const skin = metrics.skin;
+      if (!skin || skin.status !== 'ok') continue;
+      for (const [k, v] of Object.entries(raw ?? {})) {
+        if (k === 'minScore') {
+          if (typeof skin.score !== 'number') continue;
+          const w = SKIN_RANGE_WEIGHT.minScore;
+          weightSum += w;
+          if (skin.score >= v) strengths.push('skinTone.minScore');
+          else {
+            const gapv = v - skin.score;
+            penalty += w * Math.min(3, gapv / 20);
+            gaps.push({ field: 'skinTone.minScore', actual: round4(skin.score), target: `>= ${v}`, direction: 'increase', gap: round4(gapv) });
+          }
+          continue;
+        }
+        const actual = skin[k];
+        if (typeof actual !== 'number') continue;
+        const tol = SKIN_NUMBER_TOLERANCE[k] ?? 0;
+        const [lo, hi] = typeof v === 'number' ? [v - tol, v + tol] : v;
+        const w = SKIN_RANGE_WEIGHT[k] ?? 0.5;
+        weightSum += w;
+        const inside = actual >= lo - 1e-9 && actual <= hi + 1e-9;
+        if (inside) { strengths.push(`skinTone.${k}`); continue; }
+        const gapv = k === 'hue' ? Math.min(hueDistance(actual, lo), hueDistance(actual, hi)) : (actual < lo ? lo - actual : actual - hi);
+        penalty += w * Math.min(3, gapv / (SKIN_GAP_SPAN[k] ?? 10));
+        gaps.push({ field: `skinTone.${k}`, actual: round4(actual), target: [round4(lo), round4(hi)], direction: actual < lo ? 'increase' : 'decrease', gap: round4(gapv) });
+      }
+      continue;
+    }
     if (field in CAP_OF) {
       const actual = metrics[CAP_OF[field]];
       if (typeof actual !== 'number') continue;
@@ -116,10 +152,12 @@ export function scoreLook(metrics, look) {
   return { matchScore: score, grade, gaps: gaps.slice(0, 4), strengths, metricsUsed: weightSum };
 }
 
-export function recommendLooks(metrics, { intent = '', family, limit = 5 } = {}) {
+export function recommendLooks(metrics, { intent = '', family, limit = 5, portrait = false } = {}) {
   const lib = loadLookLibrary();
   const q = lower(intent).trim();
   const wantsMono = /黑白|黑白片|monochrome|black\s*(and|&)?\s*white|\bb&?w\b|\bmono\b/i.test(q);
+  const skinOk = metrics.skin && metrics.skin.status === 'ok' ? metrics.skin : null;
+  const skinGroup = skinOk ? (loadSkinToneLibrary().swatches.find((x) => x.id === skinOk.nearest?.id)?.group ?? null) : null;
   const scored = [];
   for (const look of lib.looks) {
     if (family && look.family !== family) continue;
@@ -131,12 +169,24 @@ export function recommendLooks(metrics, { intent = '', family, limit = 5 } = {})
       if (hay.includes(q)) intentBonus = 18;
       else if (q.split(/[\s,，、/]+/).filter(Boolean).some((t) => t.length >= 2 && hay.includes(t))) intentBonus = 12;
     }
+    let portraitBonus = 0;
+    let portraitFit = null;
+    if (portrait) {
+      if (look.portraitFriendly === true) portraitBonus += 10;
+      else if (look.portraitFriendly === 'conditional') portraitBonus += 4;
+      else if (look.portraitFriendly === false) portraitBonus -= 8;
+      if (skinGroup && Array.isArray(look.suitableSkin?.groups) && look.suitableSkin.groups.length) {
+        if (look.suitableSkin.groups.includes(skinGroup)) portraitBonus += 4;
+        else { portraitBonus -= 6; portraitFit = 'outside-suggested-skin-range'; }
+      }
+    }
     scored.push({
       id: look.id, name: look.name, nameEn: look.nameEn, family: look.family,
       familyLabel: lib.families.find((f) => f.id === look.family)?.label ?? look.family,
       summary: look.summary, tags: look.tags, palette: look.palette,
       target: look.targets, strategy: look.strategy, suitableFor: look.suitableFor,
-      matchScore: Math.min(100, s.matchScore + intentBonus), metricScore: s.matchScore, intentBonus,
+      matchScore: Math.min(100, Math.max(0, s.matchScore + intentBonus + portraitBonus)), metricScore: s.matchScore, intentBonus,
+      ...(portrait ? { portraitFriendly: look.portraitFriendly ?? null, portraitNote: look.portraitNote ?? null, portraitBonus, ...(portraitFit ? { portraitFit } : {}), ...(look.suitableSkin ? { suitableSkin: look.suitableSkin } : {}) } : {}),
       grade: s.grade, gaps: s.gaps, strengths: s.strengths,
     });
   }
