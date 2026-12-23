@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const source = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+
+let loaded = null;
+globalThis.window = { __ModuleLoader__: { load(def) { loaded = def; } } };
+await import(pathToFileURL(path.join(root, 'client.js')).href);
+
+const fakeReact = {
+  createElement(type, props, ...children) { return { type, props: props ?? {}, children }; },
+  useState(init) { return [typeof init === 'function' ? init() : init, () => {}]; },
+  useEffect() {},
+  useCallback(fn) { return fn; },
+  useRef(v) { return { current: v }; },
+};
+
+function makeCtx() {
+  const state = { effects: [], locales: {}, slotInjections: [], registrations: [], tabs: [], opened: [], commands: [], reply: undefined };
+  const ctx = {
+    effect(fn) { const d = fn(); if (typeof d === 'function') state.effects.push(d); },
+    locale: {
+      register(ns, dicts) { state.locales[ns] = dicts; return () => { delete state.locales[ns]; }; },
+      bind(ns) {
+        return (key, params) => {
+          const tpl = state.locales[ns]?.zh?.[key] ?? key;
+          return params ? tpl.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m)) : tpl;
+        };
+      },
+    },
+    slots: {
+      inject(name, cb) { state.slotInjections.push(name); const dispose = cb(); if (typeof dispose === 'function') state.effects.push(dispose); return dispose; },
+      register(opts, component) {
+        const record = { opts, component };
+        state.registrations.push(record);
+        return () => { state.registrations = state.registrations.filter((r) => r !== record); };
+      },
+    },
+    sidebarRightTabs: {
+      register(def) {
+        state.tabs.push(def);
+        return () => { state.tabs = state.tabs.filter((x) => x !== def); };
+      },
+    },
+    sidebarRight: { openTab(kind) { state.opened.push(kind); } },
+    remote: { commands: { async execute(...args) { state.commands.push(args); return state.reply; } } },
+  };
+  return { ctx, state };
+}
+
+test('client.js loads through __ModuleLoader__, registers tab + section with locale, and disposes cleanly', () => {
+  assert.equal(loaded.id, 'dsh-lightcraft-ai');
+  const mod = loaded.factory((name) => { assert.equal(name, 'react'); return fakeReact; });
+  for (const svc of ['slots', 'remote', 'remote.commands', 'locale', 'sidebarRight', 'sidebarRightTabs']) assert.ok(mod.inject.includes(svc), svc);
+
+  const { ctx, state } = makeCtx();
+  mod.apply(ctx);
+
+  const dicts = state.locales['lightcraft-ai'];
+  assert.ok(dicts && dicts.zh && dicts.en);
+  assert.deepEqual(Object.keys(dicts.zh).sort(), Object.keys(dicts.en).sort());
+  for (const [k, v] of Object.entries(dicts.zh)) assert.ok(typeof v === 'string' && v.length > 0, k);
+  for (const [k, v] of Object.entries(dicts.en)) assert.ok(typeof v === 'string' && v.length > 0, k);
+  const referenced = new Set([...source.matchAll(/\bt\('([A-Za-z0-9_.]+)'/g)].map((m) => m[1]).filter((k) => !k.endsWith('.')));
+  assert.ok(referenced.size > 40);
+  for (const key of referenced) {
+    assert.ok(key in dicts.zh, `zh missing ${key}`);
+    assert.ok(key in dicts.en, `en missing ${key}`);
+  }
+  for (const code of ['PANEL_UNAVAILABLE', 'PANEL_ACTION_UNKNOWN', 'PANEL_BAD_REQUEST', 'ENGINE_UNREACHABLE', 'NO_PHOTO', 'NO_SESSION_BASELINE', 'NO_SESSION_BEST', 'REVISION_CONFLICT', 'REMOTE_ERROR', 'COMMAND_ERROR', 'PANEL_BAD_REPLY', 'PANEL_REQUEST_FAILED']) {
+    assert.ok(`err.${code}` in dicts.zh, `zh missing err.${code}`);
+    assert.ok(`err.${code}` in dicts.en, `en missing err.${code}`);
+  }
+
+  assert.deepEqual(state.slotInjections, ['conversation.session.panel.section', 'sidebar.right.pane.tab']);
+  assert.equal(state.registrations.length, 2);
+  const section = state.registrations.find((r) => r.opts.name === 'conversation.session.panel.section');
+  const body = state.registrations.find((r) => r.opts.name === 'sidebar.right.pane.tab');
+  assert.equal(section.opts.id, 'lightcraft-grading');
+  assert.equal(section.opts.order, 150);
+  assert.equal(section.opts.locale, 'lightcraft-ai');
+  assert.equal(section.opts.label(), 'LightCraft 调色');
+  assert.equal(typeof section.opts.inject, 'function');
+  assert.equal(body.opts.key, state.tabs[0].id);
+  assert.equal(body.opts.locale, 'lightcraft-ai');
+  assert.equal(state.tabs.length, 1);
+  const tab = state.tabs[0];
+  assert.equal(tab.id, 'dsh-lightcraft-ai/grading-panel');
+  assert.equal(tab.kind, 'lightcraft-grading-panel');
+  assert.equal(tab.keepMounted, true);
+  assert.equal(tab.title(), 'LightCraft 调色');
+  assert.equal(tab.guide.length, 1);
+  assert.equal(typeof tab.guide[0].title(), 'string');
+  assert.equal(typeof tab.guide[0].description(), 'string');
+
+  for (const dispose of state.effects) dispose();
+  assert.equal(state.registrations.length, 0);
+  assert.equal(state.tabs.length, 0);
+});
+
+test('client inject factory wires snapshot/rollback to the lightcraft-panel command and reports unavailable cleanly', async () => {
+  const mod = loaded.factory(() => fakeReact);
+  const { ctx, state } = makeCtx();
+  mod.apply(ctx);
+  const section = state.registrations.find((r) => r.opts.name === 'conversation.session.panel.section');
+  const injected = section.opts.inject('sess-1');
+  assert.equal(injected.sessionId, 'sess-1');
+  injected.openPanel();
+  assert.deepEqual(state.opened, ['lightcraft-grading-panel']);
+
+  const snapshot = { schema: 'dsh-lightcraft.panel/v1', state: 'ok', revision: 'rev-1' };
+  state.reply = { ok: true, value: { commandId: 'c1', result: { kind: 'success', text: JSON.stringify({ ok: true, snapshot }) } } };
+  const snap = await injected.requestSnapshot();
+  assert.deepEqual(snap, { ok: true, snapshot });
+  const [sid, line, attachments] = state.commands.at(-1);
+  assert.equal(sid, 'sess-1');
+  assert.deepEqual(attachments, []);
+  assert.ok(line.startsWith('/lightcraft-panel '));
+  assert.deepEqual(JSON.parse(line.slice('/lightcraft-panel '.length)), { op: 'snapshot' });
+
+  const actReply = { ok: true, snapshot: { ...snapshot, revision: 'rev-2' } };
+  state.reply = { ok: true, value: { result: { kind: 'success', text: JSON.stringify(actReply) } } };
+  const acted = await injected.runAction('best', 'rev-1');
+  assert.deepEqual(acted, actReply);
+  assert.deepEqual(JSON.parse(state.commands.at(-1)[1].slice('/lightcraft-panel '.length)), { op: 'act', action: 'rollback', to: 'best', expectedRevision: 'rev-1' });
+
+  state.reply = { ok: true, value: { result: { kind: 'error', text: 'nope' } } };
+  assert.equal((await injected.requestSnapshot()).code, 'COMMAND_ERROR');
+  state.reply = { ok: true, value: { result: { kind: 'success', text: 'not json' } } };
+  assert.equal((await injected.requestSnapshot()).code, 'PANEL_BAD_REPLY');
+  state.reply = { ok: false, error: { message: 'boom', code: 'X' } };
+  assert.equal((await injected.requestSnapshot()).code, 'REMOTE_ERROR');
+  ctx.remote = undefined;
+  assert.equal((await injected.requestSnapshot()).code, 'PANEL_UNAVAILABLE');
+});
+
+test('client.js source keeps theme and a11y constraints', () => {
+  assert.equal(/--dsw-(?!alias-)/.test(source), false);
+  assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(source.replace(/'[^']*'/g, "''")), false);
+  for (const attr of ['aria-label', 'aria-pressed', 'aria-busy', 'aria-live', 'aria-hidden']) assert.ok(source.includes(attr), attr);
+  assert.ok(source.includes("type: 'button'"));
+  assert.ok(source.includes("role: 'status'"));
+  assert.ok(!/setInterval|setTimeout/.test(source));
+  assert.ok(source.includes("typeof ctx.sidebarRight.openTab === 'function'"));
+});

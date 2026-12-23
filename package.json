@@ -1,6 +1,6 @@
 {
   "name": "dsh-lightcraft-ai",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "AI color-grading copilot for LightCraft, exposed to DeepSeek Harness as guarded grade_* tools over LightCraft's MCP server.",
@@ -18,11 +18,13 @@
   },
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "src",
     "cordis.patch.yml",
     "locale/*.json",
@@ -42,13 +44,25 @@
   ],
   "scripts": {
     "test": "node --test",
-    "test:unit": "node --test test/unit/core.test.mjs test/unit/optimizer.test.mjs test/unit/aesthetics.test.mjs test/unit/calibration.test.mjs test/unit/mcp-client.test.mjs test/unit/portrait-core.test.mjs test/unit/portrait-workflow.test.mjs",
-    "test:integration": "node --test test/integration/lightcraft-mcp.test.mjs test/integration/advanced.test.mjs test/integration/aesthetics.test.mjs test/integration/calibration.test.mjs test/integration/preview.test.mjs test/integration/portrait.test.mjs",
+    "test:unit": "node --test test/unit/core.test.mjs test/unit/optimizer.test.mjs test/unit/aesthetics.test.mjs test/unit/calibration.test.mjs test/unit/mcp-client.test.mjs test/unit/portrait-core.test.mjs test/unit/portrait-workflow.test.mjs test/unit/review.test.mjs test/unit/panel.test.mjs test/unit/client.test.mjs",
+    "test:integration": "node --test test/integration/lightcraft-mcp.test.mjs test/integration/advanced.test.mjs test/integration/aesthetics.test.mjs test/integration/calibration.test.mjs test/integration/preview.test.mjs test/integration/portrait.test.mjs test/integration/review.test.mjs test/integration/panel.test.mjs",
     "release:check": "node scripts/release-check.mjs"
   },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-session-panel",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
     }
   }
 }

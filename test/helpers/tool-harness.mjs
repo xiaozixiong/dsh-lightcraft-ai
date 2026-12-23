@@ -14,6 +14,9 @@ export function createHarness({ config = {}, dataRoot } = {}) {
     tools,
     root,
     call: (name, args = {}) => tools.get(name).execute(args, exec),
-    async close() { await runtime.close(); fs.rmSync(root, { recursive: true, force: true }); },
+    async close() {
+      await runtime.close();
+      try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }); } catch {}
+    },
   };
 }

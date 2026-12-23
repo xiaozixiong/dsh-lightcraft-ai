@@ -191,12 +191,15 @@ export class LightcraftMcpClient {
     this.#failAll(new GradeError('ENGINE_UNREACHABLE', 'LightCraft MCP connection closed'));
     if (!child) return;
     try { child.stdin.end(); } catch {}
+    if (child.exitCode !== null || child.signalCode !== null) return;
     await new Promise((resolve) => {
       let done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
+      const finish = () => { if (done) return; done = true; clearTimeout(killTimer); clearTimeout(capTimer); resolve(); };
+      const killTimer = setTimeout(() => { try { child.kill(); } catch {} }, 1500);
+      const capTimer = setTimeout(finish, 6000);
+      if (killTimer.unref) killTimer.unref();
+      if (capTimer.unref) capTimer.unref();
       child.once('exit', finish);
-      const t = setTimeout(() => { try { child.kill(); } catch {} finish(); }, 1500);
-      if (t.unref) t.unref();
     });
   }
 }

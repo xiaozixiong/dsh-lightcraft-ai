@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { GradeError, formatError, assertFiniteNumber } from '../core/errors.js';
 import { canonicalize, revisionOf, sha256Hex } from '../core/canonical.js';
 import { evaluate, validateTarget, TARGET_KEYS } from '../core/evaluate.js';
@@ -13,6 +14,8 @@ import { computeSkinTone, loadSkinToneLibrary, skinToneUnavailableNote } from '.
 import { MASK_KINDS } from '../core/masks.js';
 import { resolveExportPreset, SKIN_TOLERANCE, skinDeviation, withinSkinTolerance, skinCorrectionOps, naturalSkinOps, classifySkinProblem, planPortraitWorkflow, finalFacePixelWidth, portraitWarnings, faceTooSmallForBlemishes } from '../core/portrait.js';
 import { PLUGIN_VERSION } from '../runtime.js';
+import { validateReview, buildReviewInstructions, reviewLogCounts } from '../core/review.js';
+import { rollbackTo, summarizeMetrics } from './panel-service.js';
 
 const clampNum = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const EXPORT_FORMATS = ['jpeg', 'jpg', 'png', 'tiff', 'tif', 'webp', 'avif', 'jxl'];
@@ -431,7 +434,7 @@ export function createTools(runtime) {
     if (!sess.best || evaluation.loss < sess.best.loss) sess.best = candidate;
     sess.lastEvaluation = candidate;
     if (Object.keys(learned).length) writeCalibration(learned);
-    runtime.log({ tool: toolName, ...logExtra, photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, iterations: steps.length, stoppedReason, pass: evaluation.pass, bestRestored, calibrationEntries: Object.keys(learned).length, protectSkin, skinProtectionApplied: skinProtection?.applied === true });
+    runtime.log({ tool: toolName, ...logExtra, photoId: startSnap.photo.id, label: labelPrefix, startRevision: expectedRevision, finalRevision: current.revision, iterations: steps.length, stoppedReason, pass: evaluation.pass, bestRestored, calibrationEntries: Object.keys(learned).length, protectSkin, skinProtectionApplied: skinProtection?.applied === true });
     return { photoId: startSnap.photo.id, startRevision: expectedRevision, finalRevision: current.revision, startMetrics, finalMetrics: current.metrics, evaluation, steps, iterations: steps.length, maxIterations, stoppedReason, bestRestored, bestLoss: best.loss, calibration: { usedEntries: usedStored, learnedEntries: Object.keys(learned).length }, ...(protectSkin ? { skinProtection } : {}) };
   }
 
@@ -672,7 +675,7 @@ export function createTools(runtime) {
         sess.best = candidate;
         bestUpdated = true;
       }
-      sess.lastEvaluation = candidate;
+      sess.lastEvaluation = { ...candidate, evaluation };
       runtime.log({ tool: 'grade_evaluate', photoId: measured.photoId, revision: measured.revision, verdict: evaluation.verdict, loss: evaluation.loss, bestUpdated });
       return { photoId: measured.photoId, revision: measured.revision, metrics: measured.metrics, evaluation, best: sess.best ? { loss: sess.best.loss, revision: sess.best.revision, updated: bestUpdated } : null };
     },
@@ -774,7 +777,7 @@ export function createTools(runtime) {
           r.revision = protectedResult.revision;
         }
       }
-      runtime.log({ tool: 'grade_apply', photoId: r.photoId, revisionBefore: expectedRevision, revisionAfter: r.revision, dryRun, protectSkin, skinProtectionApplied: r.skinProtection?.applied === true, diff: r.diff ?? r.plan });
+      runtime.log({ tool: 'grade_apply', photoId: r.photoId, label: r.label ?? label ?? null, revisionBefore: expectedRevision, revisionAfter: r.revision, dryRun, protectSkin, skinProtectionApplied: r.skinProtection?.applied === true, diff: r.diff ?? r.plan });
       if (args.preview === true && !dryRun && r.revision !== expectedRevision) r.preview = await buildPreview({ photoId: r.photoId, expectedRevision: r.revision, longEdge: needInt(args, 'previewLongEdge', { optional: true }) });
       return r;
     },
@@ -791,7 +794,7 @@ export function createTools(runtime) {
       const expectedRevision = needString(args, 'expectedRevision');
       const photoId = needInt(args, 'photoId', { optional: true });
       const r = await adapter().auto({ photoId, expectedRevision });
-      runtime.log({ tool: 'grade_auto', photoId: r.photoId, revisionAfter: r.revision, changed: r.changed });
+      runtime.log({ tool: 'grade_auto', photoId: r.photoId, label: r.label ?? 'Auto', revisionBefore: expectedRevision, revisionAfter: r.revision, changed: r.changed });
       return r;
     },
   ));
@@ -809,19 +812,7 @@ export function createTools(runtime) {
       const to = needString(args, 'to');
       if (!['baseline', 'best'].includes(to)) throw new GradeError('TYPE_INVALID', 'to must be "baseline" or "best"');
       const photoId = needInt(args, 'photoId', { optional: true });
-      const a = adapter();
-      const snap = await a.ensurePhoto({ photoId, expectedRevision });
-      const sess = runtime.session(snap.photo.id);
-      const target = sess[to];
-      if (!target) {
-        throw new GradeError(to === 'baseline' ? 'NO_SESSION_BASELINE' : 'NO_SESSION_BEST', `no ${to} candidate is recorded for photo ${snap.photo.id}`, {
-          remediation: to === 'baseline' ? 'Call grade_measure at least once for this photo in this session.' : 'Call grade_evaluate at least once for this photo in this session.',
-        });
-      }
-      const r = await a.applyDevelop({ photoId: snap.photo.id, expectedRevision, develop: target.develop, label: `AI rollback to ${to}` });
-      if (to === 'baseline') sess.best = null;
-      runtime.log({ tool: 'grade_rollback', photoId: r.photoId, to, revisionBefore: expectedRevision, revisionAfter: r.revision });
-      return { ...r, restoredTo: to };
+      return rollbackTo(runtime, { photoId, expectedRevision, to });
     },
   ));
 
@@ -1129,7 +1120,7 @@ export function createTools(runtime) {
         return { dryRun: true, photoId: snap.photo.id, revision: snap.revision, recipe: recipeSummary(recipe), process: { recipe: recipe.final.develop.process ?? null, current: snap.photo.develop.process ?? null } };
       }
       const r = await a.applyDevelop({ photoId: snap.photo.id, expectedRevision, develop: recipe.final.develop, label: `Apply recipe: ${recipe.name}` });
-      runtime.log({ tool: 'grade_recipe_apply', photoId: r.photoId, recipeId: recipe.id ?? null, revisionAfter: r.revision });
+      runtime.log({ tool: 'grade_recipe_apply', photoId: r.photoId, recipeId: recipe.id ?? null, label: r.label ?? `Apply recipe: ${recipe.name}`, revisionBefore: expectedRevision, revisionAfter: r.revision, diff: r.diff ?? [] });
       return { ...r, recipeId: recipe.id ?? null, name: recipe.name };
     },
   ));
@@ -1956,6 +1947,170 @@ export function createTools(runtime) {
       const exported = await a.exportPhoto({ photoId: snap.photo.id, expectedRevision: snap.revision, format: resolved.format, longEdge: resolved.longEdge, quality: resolved.quality, colorSpace, bitDepth, outName, overwrite });
       runtime.log({ tool: 'grade_portrait_export', photoId: exported.photoId, revision: exported.revision, exported: true, confirmed: true, preset: resolved.id, faceKnown: hasFace, files: exported.files.length });
       return { ...base, exported: true, applied: false, revision: exported.revision, files: exported.files, crop: null, note: '未提供裁剪框，已按当前画面直接导出（未改变裁剪）。导出文件位于 exports/ 沙箱内。' };
+    },
+  ));
+
+  // ---------- 0.4.0: AI 看图评审 ----------
+  function reviewSettings() {
+    const c = runtime.config.review ?? {};
+    const clampInt = (v, d, lo, hi) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
+    return {
+      enabled: c.enabled === true,
+      previewLongEdge: clampInt(c.previewLongEdge, 768, 256, 1024),
+      maxPerSession: clampInt(c.maxPerSession, 3, 1, 10),
+      ttlMs: clampInt(c.ttlMinutes, 10, 1, 120) * 60000,
+    };
+  }
+  function expireReviews(sess) {
+    const ttl = reviewSettings().ttlMs;
+    for (const id of sess.reviewOrder ?? []) {
+      const rec = sess.reviews?.get(id);
+      if (rec?.status === 'awaiting' && Date.now() - Date.parse(rec.createdAt) > ttl) rec.status = 'expired';
+    }
+  }
+  function reviewUsed(sess) {
+    let n = 0;
+    for (const id of sess.reviewOrder ?? []) {
+      const rec = sess.reviews?.get(id);
+      if (rec && rec.status !== 'cancelled' && rec.status !== 'expired') n++;
+    }
+    return n;
+  }
+  function reviewRecord(rec) {
+    return { reviewId: rec.id, photoId: rec.photoId, revision: rec.revision, createdAt: rec.createdAt, submittedAt: rec.submittedAt ?? null, status: rec.status, stale: rec.status === 'stale', question: rec.question ?? null, scope: rec.scope ?? 'overall', review: rec.review ?? null };
+  }
+  function imageMeta(role, file) {
+    let width = null, height = null;
+    try {
+      const buf = fs.readFileSync(file);
+      if (buf[0] === 0x89 && buf[1] === 0x50) { width = buf.readUInt32BE(16); height = buf.readUInt32BE(20); }
+      else if (buf[0] === 0xff && buf[1] === 0xd8) {
+        let i = 2;
+        while (i + 9 < buf.length) {
+          if (buf[i] !== 0xff) { i++; continue; }
+          const m = buf[i + 1];
+          if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) { height = buf.readUInt16BE(i + 5); width = buf.readUInt16BE(i + 7); break; }
+          i += 2 + buf.readUInt16BE(i + 2);
+        }
+      }
+    } catch {}
+    return { role, path: file, mime: file.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg', width, height };
+  }
+
+  tools.push(tool(
+    'grade_ai_review',
+    '【AI 看图评审】Structured, advisory review by the current conversation model. Disabled by default (set config review.enabled:true). Flow: action:start returns a review packet (reviewId, small preview paths, metrics, rubric, strict response schema); call DSH read_image on images[].path to actually look; then action:submit with the exact schema {verdict,confidence,summary,strengths,issues,suggestions}. Review is advisory only and NEVER changes the photo. Also supports action get/list/cancel. Requires review.enabled and a session budget (default 3).',
+    params({
+      action: S.str('start | submit | get | list | cancel', { enum: ['start', 'submit', 'get', 'list', 'cancel'] }),
+      expectedRevision: S.str('Required for start: the current revision token.'),
+      photoId: S.int('Optional active photo id guard.'),
+      question: S.str('Optional user question/style intent, max 200 characters.'),
+      scope: S.str('overall | skin | style (default overall).', { enum: ['overall', 'skin', 'style'] }),
+      reviewId: S.str('Review id returned by start (for submit/get/cancel).'),
+      review: S.obj('Structured review object: {verdict, confidence, summary, strengths?, issues?, suggestions?}. Unknown fields are rejected.'),
+    }, ['action']),
+    async (args) => {
+      const action = needString(args, 'action');
+      if (!['start', 'submit', 'get', 'list', 'cancel'].includes(action)) throw new GradeError('TYPE_INVALID', 'action must be start | submit | get | list | cancel');
+      const cfg = reviewSettings();
+      if (action === 'start') {
+        if (!cfg.enabled) {
+          throw new GradeError('REVIEW_DISABLED', 'AI 看图评审默认关闭（review.enabled 未开启）。', {
+            remediation: '在 dsh-lightcraft-ai 插件配置里设置 review: { enabled: true } 后重试；开启后预览图会随当前 DSH 对话进入你的模型路由。',
+          });
+        }
+        const expectedRevision = needString(args, 'expectedRevision');
+        const photoId = needInt(args, 'photoId', { optional: true });
+        const questionRaw = args.question === undefined ? '' : needString(args, 'question');
+        const scope = args.scope === undefined ? 'overall' : needString(args, 'scope');
+        if (!['overall', 'skin', 'style'].includes(scope)) throw new GradeError('TYPE_INVALID', 'scope must be overall | skin | style');
+        if (questionRaw.length > 200) throw new GradeError('VALUE_OUT_OF_RANGE', 'question must be at most 200 characters');
+        const a = adapter();
+        const snap = await a.ensurePhoto({ photoId, expectedRevision });
+        const sess = runtime.session(snap.photo.id);
+        expireReviews(sess);
+        const active = (sess.reviewOrder ?? []).map((id) => sess.reviews.get(id)).find((r) => r?.status === 'awaiting');
+        if (active) throw new GradeError('REVIEW_ACTIVE_EXISTS', `a review is already awaiting submission: ${active.id}`, { details: { reviewId: active.id }, remediation: 'Submit it or cancel it before starting another.' });
+        if (reviewUsed(sess) >= cfg.maxPerSession) throw new GradeError('REVIEW_BUDGET_EXHAUSTED', `AI 看图评审本会话已用完 ${cfg.maxPerSession} 次预算。`, { remediation: '先用 cancel 释放未用的评审，或下次会话再试。' });
+        const reviewId = `rv-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+        const createdAt = new Date().toISOString();
+        let preview;
+        try {
+          preview = await buildPreview({ photoId: snap.photo.id, expectedRevision: snap.revision, compareWith: sess.baseline ? 'baseline' : 'none', longEdge: cfg.previewLongEdge });
+        } catch (error) { throw error; }
+        try { runtime.prunePreviews(); } catch {}
+        const images = [imageMeta('after', preview.after.path)];
+        if (preview.before?.path) images.push(imageMeta('before', preview.before.path));
+        const rec = { id: reviewId, photoId: snap.photo.id, revision: snap.revision, createdAt, question: questionRaw.trim() || null, scope, status: 'awaiting', review: null };
+        sess.reviews.set(reviewId, rec);
+        sess.reviewOrder.push(reviewId);
+        let measured = null;
+        try { measured = await a.measure({ photoId: snap.photo.id, size: runtime.config.measureSize ?? 256 }); } catch {}
+        const instructions = buildReviewInstructions({ question: questionRaw, scope });
+        runtime.log({ tool: 'grade_ai_review', action: 'start', photoId: snap.photo.id, revision: snap.revision, reviewId, enabled: true });
+        return {
+          reviewId, createdAt, revision: snap.revision, photoId: snap.photo.id, images,
+          metrics: measured ? summarizeMetrics(measured.metrics) : null,
+          evaluation: sess.lastEvaluation?.evaluation ? { pass: sess.lastEvaluation.evaluation.pass ?? null, verdict: sess.lastEvaluation.evaluation.verdict ?? null, loss: sess.lastEvaluation.evaluation.loss ?? null } : null,
+          rubric: { questions: instructions.questions, forbidden: instructions.forbidden, verdictMeaning: instructions.verdictMeaning },
+          responseSchema: instructions.responseShape,
+          budget: { used: reviewUsed(sess), max: cfg.maxPerSession },
+          advisory: true, generatedBy: 'conversation-model',
+          privacyNotice: `AI 看图评审已开启：这张 ≤${cfg.previewLongEdge}px 的生成预览会随当前 DSH 对话进入你选择的模型路由（插件不额外上传、不读原图/EXIF）。`,
+          note: '请先对 images[].path 调用 DSH 内置 read_image 真看图，再用 action:submit 提交严格 schema 的评审。评审只是建议，不会自动改图；若要调整仍走 grade_plan_check → grade_apply。',
+        };
+      }
+      if (action === 'submit') {
+        const reviewId = needString(args, 'reviewId');
+        let found = null, foundSess = null;
+        for (const s of runtime.sessions.values()) if (s.reviews?.has(reviewId)) { found = s.reviews.get(reviewId); foundSess = s; break; }
+        if (!found) throw new GradeError('REVIEW_NOT_FOUND', `review ${reviewId} not found in this session memory`, { remediation: 'Call grade_ai_review action:start first.' });
+        expireReviews(foundSess);
+        if (found.status === 'submitted') throw new GradeError('REVIEW_ALREADY_SUBMITTED', 'this review has already been submitted');
+        if (found.status === 'cancelled') throw new GradeError('REVIEW_NOT_FOUND', 'this review was cancelled');
+        if (found.status === 'expired') throw new GradeError('REVIEW_STALE', 'this review has expired', { remediation: 'Call grade_ai_review action:start again.' });
+        try {
+          const st = await adapter().status();
+          const same = st?.photo?.id === found.photoId && st?.revision === found.revision;
+          if (!same) { found.status = 'stale'; throw new GradeError('REVIEW_STALE', 'the photo revision changed since this review started', { remediation: 'Call grade_ai_review action:start again for the current revision.' }); }
+        } catch (error) { if (error instanceof GradeError && error.code === 'REVIEW_STALE') throw error; throw error; }
+        const normalized = validateReview(args.review);
+        found.review = normalized; found.submittedAt = new Date().toISOString(); found.status = 'submitted';
+        runtime.log({ tool: 'grade_ai_review', action: 'submit', photoId: found.photoId, revision: found.revision, reviewId, ...reviewLogCounts(normalized) });
+        return { reviewId, accepted: true, review: normalized, stale: false, advisory: true, generatedBy: 'conversation-model', note: '评审已记录为建议；不会自动改图。若要采纳某个方向，仍走 grade_plan_check → grade_apply。' };
+      }
+      if (action === 'get') {
+        const reviewId = needString(args, 'reviewId');
+        let found = null, foundSess = null;
+        for (const s of runtime.sessions.values()) if (s.reviews?.has(reviewId)) { found = s.reviews.get(reviewId); foundSess = s; break; }
+        if (!found) throw new GradeError('REVIEW_NOT_FOUND', `review ${reviewId} not found`);
+        expireReviews(foundSess);
+        try { const st = await adapter().status(); if (found.status === 'submitted' && (st?.photo?.id !== found.photoId || st?.revision !== found.revision)) found.status = 'stale'; } catch {}
+        return reviewRecord(found);
+      }
+      if (action === 'list') {
+        const out = [];
+        let cur = null; try { cur = await adapter().status(); } catch {}
+        for (const s of runtime.sessions.values()) {
+          expireReviews(s);
+          for (const id of [...(s.reviewOrder ?? [])].reverse()) {
+            const r = s.reviews.get(id); if (!r) continue;
+            if (r.status === 'submitted' && (cur?.photo?.id !== r.photoId || cur?.revision !== r.revision)) r.status = 'stale';
+            out.push(reviewRecord(r));
+          }
+        }
+        return { count: out.length, reviews: out.slice(0, 20) };
+      }
+      // cancel
+      const reviewId = needString(args, 'reviewId');
+      let found = null, foundSess = null;
+      for (const s of runtime.sessions.values()) if (s.reviews?.has(reviewId)) { found = s.reviews.get(reviewId); foundSess = s; break; }
+      if (!found) throw new GradeError('REVIEW_NOT_FOUND', `review ${reviewId} not found`);
+      expireReviews(foundSess);
+      if (found.status === 'submitted') throw new GradeError('REVIEW_NOT_CANCELLABLE', 'a submitted review cannot be cancelled');
+      found.status = 'cancelled'; found.cancelledAt = new Date().toISOString();
+      runtime.log({ tool: 'grade_ai_review', action: 'cancel', reviewId });
+      return { reviewId, status: 'cancelled' };
     },
   ));
 

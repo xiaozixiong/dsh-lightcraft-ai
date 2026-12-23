@@ -13,11 +13,32 @@ const check = (name, ok, detail = '') => checks.push({ name, ok: !!ok, detail })
 
 const pkg = JSON.parse(read('package.json'));
 check('package name is dsh-lightcraft-ai', pkg.name === 'dsh-lightcraft-ai');
-check('package version is 0.3.0', pkg.version === '0.3.0');
+check('package version is 0.4.0', pkg.version === '0.4.0');
 check('package license points to LICENSE', pkg.license === 'SEE LICENSE IN LICENSE');
-check('dsh engine range present', /^\^0\.3\.0/.test(pkg.engines?.dsh ?? ''));
-for (const p of ['README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md', 'index.js', 'cordis.patch.yml', 'resources/looks.json', 'resources/skin-tones.json', 'resources/palettes.director-sample-30.json', 'resources/SOURCES.md', 'resources/licenses/EmulsionPresets.LICENSE.txt', 'resources/licenses/awesome-director-color-palettes.LICENSE.txt', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md']) check(`file: ${p}`, exists(p));
+check('dsh engine range is ^0.3.0-rc.4', pkg.engines?.dsh === '^0.3.0-rc.4', String(pkg.engines?.dsh));
+check('no npm runtime dependencies', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0);
+check('client export is ./client.js', pkg.exports?.['./client'] === './client.js');
+check('package files include client.js', (pkg.files ?? []).includes('client.js'));
+check('dsh.client manifest targets web', pkg.dsh?.client?.platform === 'web', String(pkg.dsh?.client?.platform));
+check('dsh.client.inject is non-empty', Array.isArray(pkg.dsh?.client?.inject) && pkg.dsh.client.inject.length > 0);
+for (const dep of ['@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-conversation', '@deepseek-ai/dsh-client-ui-session-panel', '@deepseek-ai/dsh-client-ui-sidebar-right']) {
+  check(`dsh.client.inject includes ${dep}`, (pkg.dsh?.client?.inject ?? []).includes(dep));
+}
+for (const p of [
+  'README.md', 'LICENSE', 'NOTICE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'THIRD_PARTY_NOTICES.md',
+  'index.js', 'client.js', 'cordis.patch.yml',
+  'src/core/review.js', 'src/host/panel-service.js', 'src/host/panel-projection.js', 'src/host/panel-bridge.js',
+  'resources/looks.json', 'resources/skin-tones.json', 'resources/palettes.director-sample-30.json', 'resources/SOURCES.md',
+  'resources/licenses/EmulsionPresets.LICENSE.txt', 'resources/licenses/awesome-director-color-palettes.LICENSE.txt',
+  'docs/RELEASE-NOTES-v0.4.0.md', 'docs/ROADMAP-0.4.0.md', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md',
+  'test/unit/review.test.mjs', 'test/unit/panel.test.mjs', 'test/unit/client.test.mjs', 'test/integration/review.test.mjs', 'test/integration/panel.test.mjs',
+]) check(`file: ${p}`, exists(p));
 for (const p of ['src', 'resources', 'scripts', 'assets', 'docs', '.dsh']) check(`package files include ${p}`, (pkg.files ?? []).some((x) => x === p || x === `${p}/*`));
+
+const clientJs = read('client.js');
+check('client.js uses the DSH module loader', clientJs.includes('window.__ModuleLoader__.load') && clientJs.includes("id: 'dsh-lightcraft-ai'"));
+check('client.js registers the sidebar tab and session section', clientJs.includes('sidebar.right.pane.tab') && clientJs.includes('conversation.session.panel.section'));
+check('client.js uses only --dsw-alias-* color tokens', !/--dsw-(?!alias-)/.test(clientJs));
 
 const lic = read('LICENSE');
 const licHash = crypto.createHash('sha256').update(lic, 'utf8').digest('hex');
@@ -27,6 +48,7 @@ check('LICENSE copyright is cyberbear', lic.includes('Copyright (c) 2026 cyberbe
 check('LICENSE has NO CLAUDE EXCLUSION section', /NO CLAUDE EXCLUSION/.test(lic));
 check('LICENSE hash matches reviewed text (only copyright line changed from upstream)', licHash === '1b4176827f4ac0afeb67739c830a16fcc32d171dca73514493e0fc1525502d6f', licHash);
 check('NOTICE mentions source-available (not OSI)', /source-available/i.test(read('NOTICE')) && /not an OSI/i.test(read('NOTICE')));
+check('README says source-available (not OSI)', /source-available/i.test(read('README.md')) && /不是 OSI/.test(read('README.md')));
 
 const looks = JSON.parse(read('resources/looks.json'));
 check('look library has 26 looks', looks.looks?.length === 26);
@@ -47,17 +69,25 @@ check('SOURCES pins emulsions commit', read('resources/SOURCES.md').includes('43
 check('SOURCES credits Monk Skin Tone Scale CC BY 4.0', /Monk Skin Tone Scale/i.test(read('resources/SOURCES.md')) && read('resources/SOURCES.md').includes('skintone.google') && read('resources/SOURCES.md').includes('CC BY 4.0'));
 
 let toolCount = null;
+let reviewDisabledByDefault = null;
+let panelDefaultsOk = null;
 try {
   const { createTools } = await import('../src/host/tools.js');
   const { GradingRuntime } = await import('../src/runtime.js');
   const rt = new GradingRuntime({ mode: 'headless', demo: true, dataRoot: path.join(root, '.lightcraft-ai-data', 'release-check') });
   toolCount = createTools(rt).length;
+  reviewDisabledByDefault = rt.config.review?.enabled === false && rt.config.review?.maxPerSession === 3 && rt.config.review?.ttlMinutes === 10;
+  panelDefaultsOk = rt.config.panel?.previewLongEdge === 512;
   await rt.close();
 } catch (error) { check('tool definition import', false, String(error.message)); }
-check('35 grade_* tools defined', toolCount === 35, String(toolCount));
+check('36 grade_* tools defined', toolCount === 36, String(toolCount));
+check('AI review is disabled by default with documented limits', reviewDisabledByDefault === true);
+check('panel previewLongEdge default is 512', panelDefaultsOk === true);
 check('README documents actual flow', /实操流程回顾/.test(read('README.md')));
-check('README documents portrait release', /v0\.3\.0/.test(read('README.md')));
-check('CHANGELOG exists for 0.3.0', /## 0\.3\.0/.test(read('CHANGELOG.md')));
+check('README documents v0.4.0', /v0\.4\.0/.test(read('README.md')));
+check('README carries the AI review egress notice', /预览图会随 DSH 对话发送给当前模型路由/.test(read('README.md')));
+check('CHANGELOG has 0.4.0 section', /## 0\.4\.0/.test(read('CHANGELOG.md')));
+check('RELEASE NOTES mention the panel and review', /图形面板/.test(read('docs/RELEASE-NOTES-v0.4.0.md')) && /grade_ai_review/.test(read('docs/RELEASE-NOTES-v0.4.0.md')));
 
 const failed = checks.filter((c) => !c.ok);
 const report = { ok: failed.length === 0, version: pkg.version, checks: checks.length, passed: checks.length - failed.length, failed, all: checks };

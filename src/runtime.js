@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GradeError } from './core/errors.js';
 import { LightcraftAdapter } from './engine/adapter.js';
 
-export const PLUGIN_VERSION = '0.3.0';
+export const PLUGIN_VERSION = '0.4.0';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_DIR = path.resolve(here, '..');
@@ -20,6 +20,8 @@ const DEFAULTS = {
   maxOutputMegapixels: 200,
   maxIterations: 6,
   clipThresholds: {},
+  review: { enabled: false, previewLongEdge: 768, maxPerSession: 3, ttlMinutes: 10 },
+  panel: { previewLongEdge: 512 },
 };
 
 function devCliCandidates(pluginDir) {
@@ -76,6 +78,8 @@ export function buildEngineArgs(config) {
 export class GradingRuntime {
   constructor(config = {}) {
     this.config = { ...DEFAULTS, ...config };
+    this.config.review = { ...DEFAULTS.review, ...(config.review && typeof config.review === 'object' ? config.review : {}) };
+    this.config.panel = { ...DEFAULTS.panel, ...(config.panel && typeof config.panel === 'object' ? config.panel : {}) };
     this.pluginDir = config.pluginDir || PLUGIN_DIR;
     this.dataRoot = path.resolve(config.dataRoot || process.env.LIGHTCRAFT_AI_DATA || path.join(this.pluginDir, '.lightcraft-ai-data'));
     this.dirs = {
@@ -121,6 +125,20 @@ export class GradingRuntime {
       const line = JSON.stringify({ at: new Date().toISOString(), ...event });
       fs.appendFileSync(path.join(this.dirs.logs, 'events.jsonl'), line + '\n');
     } catch {}
+    try {
+      const writeTools = new Set(['grade_apply', 'grade_optimize', 'grade_look_apply', 'grade_auto', 'grade_recipe_apply', 'grade_rollback', 'grade_portrait_workflow']);
+      if (event && writeTools.has(event.tool) && Number.isInteger(event.photoId)) {
+        const before = event.revisionBefore ?? event.startRevision ?? null;
+        const after = event.revisionAfter ?? event.finalRevision ?? null;
+        if (before && after && before !== after) {
+          const opCount = Array.isArray(event.diff) ? event.diff.length
+            : Array.isArray(event.changed) ? event.changed.length
+              : Number.isInteger(event.iterations) ? event.iterations
+                : Number.isInteger(event.undoableSteps) ? event.undoableSteps : 0;
+          this.recordActivity(event.photoId, { tool: event.tool, label: event.label ?? null, revisionBefore: before, revisionAfter: after, opCount, undoable: true });
+        }
+      }
+    } catch {}
   }
 
   /** Keep previews/ from growing without bound: drop the oldest files once the cap is exceeded. */
@@ -136,10 +154,28 @@ export class GradingRuntime {
     let s = this.sessions.get(photoId);
     if (!s) {
       // faces and lastSkin live only in this in-memory session: never written to recipes, exports, logs or disk.
-      s = { photoId, baseline: null, best: null, faces: null, lastSkin: null, startedAt: new Date().toISOString() };
+      s = { photoId, baseline: null, best: null, faces: null, lastSkin: null, lastEvaluation: null, activity: [], reviews: new Map(), reviewOrder: [], startedAt: new Date().toISOString() };
       this.sessions.set(photoId, s);
     }
     return s;
+  }
+
+  /** Append a short activity record (no image or skin point data). Keeps the last 20 entries. */
+  recordActivity(photoId, entry = {}) {
+    const s = this.session(photoId);
+    const item = {
+      id: `act-${s.activity.length + 1}-${Date.now().toString(36)}`,
+      at: new Date().toISOString(),
+      tool: entry.tool ?? null,
+      label: entry.label ?? null,
+      revisionBefore: entry.revisionBefore ?? null,
+      revisionAfter: entry.revisionAfter ?? null,
+      opCount: Number.isInteger(entry.opCount) ? entry.opCount : 0,
+      undoable: entry.undoable !== false,
+    };
+    s.activity.push(item);
+    if (s.activity.length > 20) s.activity.splice(0, s.activity.length - 20);
+    return item;
   }
 
   /** Measure a reference image in an isolated headless LightCraft session; never touch the user's library. */
