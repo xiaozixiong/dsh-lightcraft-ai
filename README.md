@@ -8,7 +8,7 @@
 
 **用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 26 种风格（含 6 种人像专用）中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.4.2**（2026-12-24）。
+> 当前版本 **v0.4.3**（2026-12-24）。
 
 ---
 
@@ -24,10 +24,22 @@
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
 | 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 人像深度适配（肤色测量、人脸定位、蒙版、修饰、人像风格、工作流、交付导出） | ✅ 可用（v0.3.0） |
-| 图形面板（左侧栏「LightCraft 调色」入口 + 右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0 起，v0.4.1 增加左侧栏入口，v0.4.2 界面排版与样式优化；只读观测 + 两个回退按钮） |
+| 图形面板（左侧栏「LightCraft 调色」入口 + 右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0 起，v0.4.1 增加左侧栏入口，v0.4.2 界面排版与样式优化，v0.4.3 预览改为 `previews/` 文件引用 + `workspaceFiles.readBytes` 读取；只读观测 + 两个回退按钮） |
 | AI 看图评审（`grade_ai_review`） | ✅ 可用（v0.4.0，**默认关闭**，需在配置里开启；只给建议、不改图） |
 
-测试 62/62 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+测试 63/63 通过（50 单元 + 13 集成），GitHub Actions CI 运行全量单元测试、发布检查与真实引擎集成测试。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+
+## v0.4.3 更新（2026-12-24）
+
+**预览传输隐私修复与 CI 补齐。** 复盘 v0.1.0→v0.4.2 时发现一处文档与实现不符：DSH 会把命令结果文本写进会话日志 `command/done`，而 v0.4.0–v0.4.2 的面板快照把预览图以 base64 data URL 放进 `lightcraft-panel` 命令结果，导致每次打开或刷新面板都会把预览字节写进会话日志。
+
+- **传输修复**：面板快照 schema 升到 `dsh-lightcraft.panel/v2`，`preview.current` / `preview.baseline` 只返回 `<dataRoot>/previews/` 内的绝对文件路径（不再是 data URL），命令回复只含结构化元数据；Client 通过 DSH 的 `remote.workspaceFiles.readBytes` 单独读取图片字节，用 Blob URL 显示，并在切换或卸载时 `revokeObjectURL`，读取失败时显示「预览读取失败」占位。图片字节不再经过命令回复，也不进入会话日志。
+- **历史记录说明**：v0.4.0–v0.4.2 已写入旧会话日志 `command/done` 的预览 base64 不会被自动删除；本版只保证新请求不再写入。
+- **CI 补齐**：单元测试 job 改为运行全部 50 个单元测试（Windows + Ubuntu），新增 `client.js` 语法检查与 `npm run release:check`；引擎契约 job 改为运行全部 8 个集成测试文件（真实 LightCraft v0.23.0）。`npm test` 与 `npm run test:integration` 改为串行（`--test-concurrency=1`），避免并行启动多个引擎进程时内存分配失败。
+- **发布检查加固**：`scripts/release-check.mjs` 增加 `PLUGIN_VERSION === package.json version`、预览传输无 `data:image`、CI 全量覆盖、文档更正等断言。
+- `dsh.client.inject` 增补 `@deepseek-ai/dsh-api-workspace-files`；工具、Look 库、配方与许可不变。
+
+发布说明见 [docs/RELEASE-NOTES-v0.4.3.md](docs/RELEASE-NOTES-v0.4.3.md)。
 
 ## v0.4.2 更新（2026-12-24）
 
@@ -61,9 +73,9 @@
   - 参数差异是基线 → 当前的 develop 叶子差异，标签来自 LightCraft 控制项目录。
   - 历史为最近 20 条写操作；候选显示最佳候选的 loss 与 revision。
 - **唯一写操作**：「回退到基线」「恢复最佳候选」，都要先确认（“将把当前编辑换成 X；原状态保留在 LightCraft 历史”），走与 `grade_rollback` 相同的 Host 方法与 `expectedRevision` 校验。若照片被改动，会返回 `REVISION_CONFLICT`：面板显示横幅并换成最新快照，**不重试**。没有滑块、文本输入框或路径编辑。
-- **数据桥**：常规数字来自 DSH Session Projection（键 `lightcraftGradingPanel`，只折叠已提交的 `grade_*` 工具结果，不含预览、人脸或肤色逐点数据）；首次打开和点「刷新」时才发一次 `lightcraft-panel` 命令读取快照与预览。**不轮询**。每次刷新/回退会让 DSH 在会话日志记两条 command 记录（参数不记录），这是有意接受的低频成本。
+- **数据桥**：常规数字来自 DSH Session Projection（键 `lightcraftGradingPanel`，只折叠已提交的 `grade_*` 工具结果，不含预览、人脸或肤色逐点数据）；首次打开和点「刷新」时才发一次 `lightcraft-panel` 命令读取快照。**不轮询**。每次刷新/回退会让 DSH 在会话日志记两条 command 记录（`command/run` 不含参数，`command/done` 含命令结果文本）。v0.4.3 起快照只含 `previews/` 文件路径等结构化元数据，不含图片字节；预览图由 Client 通过 `workspaceFiles.readBytes` 单独读取。v0.4.0–v0.4.2 曾把预览 base64 放进命令结果并因此写入 `command/done`，旧日志不会被自动清理。
 - 面板需要 DSH 0.3.0-rc.4 的 Web Client；没有 `sessionProjections`/`commands` 的 profile 仍可照常使用全部 `grade_*` 工具，只是不显示面板。
-- 面板预览由 `panel.previewLongEdge` 控制（默认 512，范围 128–1024）；每张 data URL ≤ 300 KB，总计 ≤ 500 KB，超出时显示「预览图暂不可用」占位而不是报错。
+- 面板预览由 `panel.previewLongEdge` 控制（默认 512，范围 128–1024）；单张预览文件 ≤ 300 KB、当前与基线总计 ≤ 500 KB，超出或渲染失败时显示「预览图暂不可用」占位而不是报错；Client 读取失败时显示「预览读取失败」占位。
 
 ### AI 看图评审：`grade_ai_review`
 
@@ -208,16 +220,16 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 - 导出文件只写入 `<dataRoot>/exports/`，预览图写入 `<dataRoot>/previews/`（只保留最新 200 张），都不碰原图，也不写 LightCraft 图库目录。
 - 优化器学到的参数响应保存在 `<dataRoot>/calibration/`，只记录“某个滑块动多少、某个指标变多少”，不含照片内容。
 - 人脸检测结果、特征点和肤色读数只保存在插件会话内存，不写入配方、导出或日志；重新检测或重启会话即消失。
-- 图形面板的 Session Projection 只包含汇总指标（肤色仅 `score/band/bandLabel`）、参数差异、历史与候选，**不含预览 data URL、人脸框、特征点或逐点肤色读数**；会随 DSH checkpoint 持久化的是这份结构化摘要。面板快照只在点击「刷新」或首次打开时经 `lightcraft-panel` 命令返回，预览不落盘到会话日志。`grade_session_reset` 会清空插件内存会话，面板投影也随之重置（基线、评估、差异、历史、候选清空，当前指标保留）；它只影响插件记录，不改写 DSH 已提交的会话事件或 LightCraft 历史。
+- 图形面板的 Session Projection 只包含汇总指标（肤色仅 `score/band/bandLabel`）、参数差异、历史与候选，**不含预览图片、人脸框、特征点或逐点肤色读数**；会随 DSH checkpoint 持久化的是这份结构化摘要。面板快照在点击「刷新」或首次打开时经 `lightcraft-panel` 命令返回，DSH 会把命令结果文本记入会话日志 `command/done`：v0.4.3 起结果只含 `previews/` 文件路径等元数据，图片字节由 Client 经 `workspaceFiles.readBytes` 单独读取、不经过命令回复；v0.4.0–v0.4.2 的快照曾含 base64 预览图，那段历史日志仍留在对应会话文件中，不会被本版自动删除。`grade_session_reset` 会清空插件内存会话，面板投影也随之重置（基线、评估、差异、历史、候选清空，当前指标保留）；它只影响插件记录，不改写 DSH 已提交的会话事件或 LightCraft 历史。
 - **AI 看图评审默认关闭。开启并调用后，预览图会随 DSH 对话发送给当前模型路由**（与普通图片工具同理）；插件自身不上传、不调第三方、不读原图/EXIF。评审记录只在会话内存，`grade_session_reset` 或重启即清空；日志只记计数与 verdict/confidence，不记评语文本。
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 除上述可选的评审图片会随对话进入 DSH 模型路由外，本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
-## 已知限制（v0.4.1）
+## 已知限制（v0.4.3）
 
 - 图形面板目前是**只读观测 + 两个回退按钮**，没有滑块或手动编辑（计划在后续版本评估）；所有参数编辑仍通过对话里的 `grade_*` 工具完成。
-- 面板依赖 DSH 0.3.0-rc.4 的 Client slot、Session Projection 与 command remote；profile 缺少这些服务时不显示面板，但工具不受影响。面板的刷新/回退会在 DSH 会话日志留下 `command/run` + `command/done` 两条记录（参数不记录），所以只在用户点击时发命令、绝不轮询。左侧栏全局面板不订阅 Session Projection，只在打开与点「刷新」时读快照。
-- 面板「当前/基线」预览来自 `previews/` 的临时渲染；预览体积超限或渲染失败时只显示数字并给出占位文案。
+- 面板依赖 DSH 0.3.0-rc.4 的 Client slot、Session Projection、command remote 与 workspaceFiles remote；profile 缺少这些服务时不显示面板，但工具不受影响。面板的刷新/回退会在 DSH 会话日志留下 `command/run` + `command/done` 两条记录（参数不记录；结果文本为不含图片字节的结构化快照），所以只在用户点击时发命令、绝不轮询。左侧栏全局面板不订阅 Session Projection，只在打开与点「刷新」时读快照。
+- 面板「当前/基线」预览来自 `previews/` 的临时渲染，由 Client 通过 `workspaceFiles.readBytes` 读取后以 Blob URL 显示；文件体积超限、渲染失败或读取失败时只显示数字并给出占位文案。
 - AI 看图评审需要当前对话模型支持图像输入（`read_image`）；模型不支持时无法评审，请改用数值评估。评审只在当前 DSH 会话内存里有记录，重启/重连后清空；预算默认每会话 3 次；TTL 默认 10 分钟。
 - 评审只输出 `good / needs_work / uncertain` 与方向性建议，不产出参数、不自动改图，也不调整 `grade_evaluate.pass`；它是主观建议，不是硬指标。
 - 自动人脸检测与自动找瑕疵需要 LightCraft 安装 YuNet 人脸检测模型。模型缺失时请用 `grade_face_set` 手动给出脸框（肤色取样改为按矩形估算）与 `grade_retouch_spots` 手动添加修复点，其余功能不受影响。
@@ -232,11 +244,13 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 ## 开发与测试
 
 ```powershell
-npm test                # 62 个测试：单元 + 真实引擎集成（当前 62/62 通过）
-npm run release:check   # 发布前检查
+npm test                  # 63 个测试：50 单元 + 13 真实引擎集成（串行执行；当前 63/63 通过）
+npm run test:unit         # 仅单元测试（CI 在 Windows + Ubuntu 上运行）
+npm run test:integration  # 真实 LightCraft v0.23.0 CLI 集成测试（CI 下载校验后运行）
+npm run release:check     # 发布前检查
 ```
 
-- 集成测试需要 LightCraft v0.23.0 CLI（自动发现，或设置 `LIGHTCRAFT_CLI`）；不可用时会跳过。
+- 集成测试需要 LightCraft v0.23.0 CLI（自动发现，或设置 `LIGHTCRAFT_CLI`）；不可用时会跳过。测试脚本带 `--test-concurrency=1` 串行执行，避免并行启动多个 LightCraft 进程导致内存分配失败。
 - 下载并校验 LightCraft：`node scripts/fetch-lightcraft.mjs v0.23.0 .tools`
 - 用自己的 RAW 做验收：`node scripts/raw-acceptance.mjs <文件或文件夹>`
 - 实时模式验收（只对测试图库运行）：`node scripts/live-acceptance.mjs`
@@ -249,6 +263,7 @@ LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目不包�
 
 ## 发布
 
+- v0.4.3（2026-12-24）：面板预览传输隐私修复（快照 v2 只返回 `previews/` 文件路径，Client 用 `workspaceFiles.readBytes` 读取字节，命令回复不含 base64）；CI 改为全量单元测试、发布检查与真实引擎集成测试。发布说明见 [docs/RELEASE-NOTES-v0.4.3.md](docs/RELEASE-NOTES-v0.4.3.md)。
 - v0.4.2（2026-12-24）：图形面板界面排版与样式优化（宽屏双栏、标题层级、卡片、指标数字、分段控件、callout、按钮）。发布说明见 [docs/RELEASE-NOTES-v0.4.2.md](docs/RELEASE-NOTES-v0.4.2.md)。
 - v0.4.1（2026-12-24）：图形面板新增左侧栏「LightCraft 调色」全页面板入口（`sidebar.panellist` + `main`，与「赛博朋克」等全局面板并列）。发布说明见 [docs/RELEASE-NOTES-v0.4.1.md](docs/RELEASE-NOTES-v0.4.1.md)。
 - v0.4.0（2026-12-23）：图形面板（右侧「LightCraft 调色」tab + 会话面板入口，只读观测 + 回退到基线/最佳候选）与 AI 看图评审 `grade_ai_review`（默认关闭、只给建议、不改图）。发布说明见 [docs/RELEASE-NOTES-v0.4.0.md](docs/RELEASE-NOTES-v0.4.0.md)。

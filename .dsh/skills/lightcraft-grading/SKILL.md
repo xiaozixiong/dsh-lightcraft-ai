@@ -67,7 +67,7 @@ You drive LightCraft's real RAW pipeline through guarded `grade_*` tools. The to
 
 ## Grading panel
 
-- v0.4.0 adds a DSH Web Client panel (right-sidebar tab 「LightCraft 调色」 plus a session-panel entry); v0.4.1 adds a left-sidebar 「LightCraft 调色」 global page entry (`sidebar.panellist` + `main`) for the last on-screen session. It only reads the same plugin session state and committed `grade_*` results, and its two rollback buttons use the same `rollbackTo` core as `grade_rollback`. You cannot click it; never claim the user clicked something. If the user says they rolled back in the panel, re-read with `grade_status` / `grade_measure` before continuing.
+- v0.4.0 adds a DSH Web Client panel (right-sidebar tab 「LightCraft 调色」 plus a session-panel entry); v0.4.1 adds a left-sidebar 「LightCraft 调色」 global page entry (`sidebar.panellist` + `main`) for the last on-screen session; v0.4.3 changes the snapshot to `dsh-lightcraft.panel/v2` where `preview.current` / `preview.baseline` are `previews/` file paths (never data URLs); the Client reads the bytes via `workspaceFiles.readBytes`, so `lightcraft-panel` replies contain metadata only. It only reads the same plugin session state and committed `grade_*` results, and its two rollback buttons use the same `rollbackTo` core as `grade_rollback`. You cannot click it; never claim the user clicked something. If the user says they rolled back in the panel, re-read with `grade_status` / `grade_measure` before continuing.
 
 ## Control direction hints (verify by measuring; signs can depend on photo type)
 

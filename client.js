@@ -1,6 +1,7 @@
-/* dsh-lightcraft-ai 0.4.2 — DSH Web Client panel (plain JS, no build step).
+/* dsh-lightcraft-ai 0.4.3 — DSH Web Client panel (plain JS, no build step).
  * Registers: sidebar.right.pane.tab + conversation.session.panel.section + sidebar.panellist/main global page entry.
  * Read path: useProjection('lightcraftGradingPanel') (no requests); explicit snapshot commands on open/refresh only.
+ * Preview bytes: snapshot carries previews/ file paths; bytes are read separately via remote.workspaceFiles.readBytes.
  * Write path: two rollback buttons -> lightcraft-panel command -> shared rollbackTo guard.
  */
 window.__ModuleLoader__.load({
@@ -47,6 +48,7 @@ window.__ModuleLoader__.load({
       'preview.pending': '正在读取预览…',
       'preview.baselineEmpty': '暂无基线预览，先让助手运行 grade_measure。',
       'preview.unavailable': '预览图暂不可用（体积超限或渲染失败），仅显示数字。',
+      'preview.readFailed': '预览读取失败，仅显示数字。',
       'metrics.title': '指标',
       'metrics.empty': '还没有指标，先让助手运行 grade_measure。',
       'metrics.lumaMedian': '中位亮度',
@@ -140,6 +142,7 @@ window.__ModuleLoader__.load({
       'preview.pending': 'Loading preview…',
       'preview.baselineEmpty': 'No baseline preview yet; ask the assistant to run grade_measure.',
       'preview.unavailable': 'Preview is unavailable right now (too large or render failed); showing numbers only.',
+      'preview.readFailed': 'Preview could not be read; showing numbers only.',
       'metrics.title': 'Metrics',
       'metrics.empty': 'No metrics yet; ask the assistant to run grade_measure.',
       'metrics.lumaMedian': 'Median luma',
@@ -319,6 +322,24 @@ window.__ModuleLoader__.load({
       }
     }
 
+    async function readPreviewBytes(ctx, sessionId, path, signal) {
+      if (!sessionId || !path) return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+      try {
+        const files = ctx.remote && ctx.remote.workspaceFiles;
+        if (!files || typeof files.readBytes !== 'function') return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+        const res = await files.readBytes(sessionId, path, {}, signal);
+        if (!res || res.ok !== true) return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+        const data = res.value && res.value.data;
+        if (!data) return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        if (!bytes.length) return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+        const mime = String(path).toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+        return { ok: true, blob: new Blob([bytes], { type: mime }) };
+      } catch {
+        return { ok: false, code: 'PREVIEW_UNAVAILABLE' };
+      }
+    }
+
     function usePanelData({ sessionId, useProjection, requestSnapshot, auto = true }) {
       const projected = typeof useProjection === 'function' ? useProjection(PANEL_KEY) : undefined;
       const projectedRef = useRef(projected);
@@ -391,16 +412,75 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M7.5 15 10 9.5l2.4 2.6 3-3.6 1.5 2.6', stroke: 'currentColor', strokeWidth: '1.6', strokeLinecap: 'round', strokeLinejoin: 'round' }));
     }
 
-    function PreviewBlock({ view, loading, t }) {
+    function PreviewBlock({ view, loading, t, readPreview }) {
       const [which, setWhich] = useState('current');
+      const readRef = useRef(readPreview);
+      readRef.current = readPreview;
       const p = (view && view.preview) || {};
-      const hasCurrent = Boolean(p.current);
-      const hasBaseline = Boolean(p.baseline);
-      const src = which === 'baseline' ? p.baseline : p.current;
+      const paths = {
+        current: typeof p.current === 'string' ? p.current : null,
+        baseline: typeof p.baseline === 'string' ? p.baseline : null,
+      };
+      const hasBaseline = Boolean(paths.baseline);
+      const selectedPath = which === 'baseline' ? paths.baseline : paths.current;
+      const [image, setImage] = useState({ path: null, url: null, status: 'idle' });
+
+      useEffect(() => {
+        if (!selectedPath) {
+          setImage({ path: null, url: null, status: 'idle' });
+          return undefined;
+        }
+        if (typeof readRef.current !== 'function') {
+          setImage({ path: selectedPath, url: null, status: 'error' });
+          return undefined;
+        }
+        let active = true;
+        let objectUrl = null;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        setImage({ path: selectedPath, url: null, status: 'loading' });
+        (async () => {
+          let r;
+          try {
+            r = await readRef.current(selectedPath, controller ? controller.signal : undefined);
+          } catch {
+            r = { ok: false };
+          }
+          if (!active) return;
+          if (!r || !r.ok || !r.blob) {
+            setImage({ path: selectedPath, url: null, status: 'error' });
+            return;
+          }
+          try {
+            objectUrl = URL.createObjectURL(r.blob);
+          } catch {
+            setImage({ path: selectedPath, url: null, status: 'error' });
+            return;
+          }
+          if (!active) {
+            URL.revokeObjectURL(objectUrl);
+            objectUrl = null;
+            return;
+          }
+          setImage({ path: selectedPath, url: objectUrl, status: 'ready' });
+        })();
+        return () => {
+          active = false;
+          if (controller) {
+            try { controller.abort(); } catch {}
+          }
+          if (objectUrl) {
+            try { URL.revokeObjectURL(objectUrl); } catch {}
+            objectUrl = null;
+          }
+        };
+      }, [selectedPath]);
+
+      const matched = image.path === selectedPath;
       let body;
       if (p.unavailable) body = h('div', { className: 'lcai-muted' }, t('preview.unavailable'));
-      else if (src) body = h('img', { className: 'lcai-img', src, alt: which === 'baseline' ? t('preview.baselineAlt') : t('preview.currentAlt') });
-      else if (loading) body = h('div', { className: 'lcai-muted' }, t('preview.pending'));
+      else if (selectedPath && matched && image.status === 'ready' && image.url) body = h('img', { className: 'lcai-img', src: image.url, alt: which === 'baseline' ? t('preview.baselineAlt') : t('preview.currentAlt') });
+      else if (selectedPath && matched && image.status === 'error') body = h('div', { className: 'lcai-muted' }, t('preview.readFailed'));
+      else if (selectedPath || loading) body = h('div', { className: 'lcai-muted' }, t('preview.pending'));
       else if (which === 'baseline' && view && view.baseline) body = h('div', { className: 'lcai-muted' }, t('preview.baselineEmpty'));
       else body = h('div', { className: 'lcai-muted' }, t('preview.empty'));
       return h('section', { className: 'lcai-block', 'aria-label': t('preview.title') },
@@ -484,7 +564,7 @@ window.__ModuleLoader__.load({
     }
 
     function PanelBody(props) {
-      const { t, sessionId, useProjection, requestSnapshot, runAction } = props;
+      const { t, sessionId, useProjection, requestSnapshot, runAction, readPreview } = props;
       const data = usePanelData({ sessionId, useProjection, requestSnapshot });
       const view = data.view || {};
       const [busy, setBusy] = useState(false);
@@ -564,7 +644,7 @@ window.__ModuleLoader__.load({
           loading ? t('common.refreshing') : (notice ? notice.text : '')),
         h('div', { className: 'lcai-layout' },
           h('div', { className: 'lcai-maincol' },
-            h(PreviewBlock, { view: data.view, loading, t }),
+            h(PreviewBlock, { view: data.view, loading, t, readPreview }),
             h(MetricsBlock, { view: data.view, t }),
             h(EvaluationBlock, { view: data.view, t })),
           h('div', { className: 'lcai-sidecol' },
@@ -613,7 +693,7 @@ window.__ModuleLoader__.load({
     }
 
     function MainPanelPage(props) {
-      const { t, getSessionId, requestSnapshotFor, runActionFor, openConversation } = props;
+      const { t, getSessionId, requestSnapshotFor, runActionFor, readPreviewFor, openConversation } = props;
       const sessionId = typeof getSessionId === 'function' ? getSessionId() : null;
       const pageBar = h('div', { className: 'lcai-pagebar' },
         h('span', { className: 'lcai-pagekicker' }, t('main.kicker')),
@@ -628,11 +708,11 @@ window.__ModuleLoader__.load({
       }
       return h('div', { className: 'lcai-mainpage', 'data-lcai-mainpage': '1' },
         pageBar,
-        h(PanelBody, { t, sessionId, requestSnapshot: () => requestSnapshotFor(sessionId), runAction: (to, rev) => runActionFor(sessionId, to, rev) }));
+        h(PanelBody, { t, sessionId, requestSnapshot: () => requestSnapshotFor(sessionId), runAction: (to, rev) => runActionFor(sessionId, to, rev), readPreview: (path, signal) => readPreviewFor(sessionId, path, signal) }));
     }
 
     return {
-      inject: ['slots', 'remote', 'remote.commands', 'locale', 'sidebarRight', 'sidebarRightTabs'],
+      inject: ['slots', 'remote', 'remote.commands', 'remote.workspaceFiles', 'locale', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
         const t = ctx.locale.bind(NS);
         const layout = (typeof ctx.get === 'function' ? ctx.get('layout') : null) || ctx.layout || null;
@@ -650,6 +730,7 @@ window.__ModuleLoader__.load({
           sessionId,
           requestSnapshot: () => callPanel(ctx, sessionId, { op: 'snapshot' }),
           runAction: (to, expectedRevision) => callPanel(ctx, sessionId, { op: 'act', action: 'rollback', to, expectedRevision }),
+          readPreview: (path, signal) => readPreviewBytes(ctx, sessionId, path, signal),
           openPanel,
         });
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'lightcraft-ai: dictionaries');
@@ -687,6 +768,7 @@ window.__ModuleLoader__.load({
             getSessionId,
             requestSnapshotFor: (sid) => callPanel(ctx, sid, { op: 'snapshot' }),
             runActionFor: (sid, to, expectedRevision) => callPanel(ctx, sid, { op: 'act', action: 'rollback', to, expectedRevision }),
+            readPreviewFor: (sid, path, signal) => readPreviewBytes(ctx, sid, path, signal),
             openConversation,
           }),
         }, MainPanelPage));

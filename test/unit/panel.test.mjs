@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { summarizeMetrics, deltaMetrics, diffDevelop, compactEvaluation, toPanelWire, buildPanelSnapshot, runPanelAction, PANEL_SCHEMA, PANEL_WIRE_SCHEMA } from '../../src/host/panel-service.js';
 import { initialPanelState, applyPanelEvent, createPanelProjectionDefinition, PANEL_PROJECTION_KEY } from '../../src/host/panel-projection.js';
 import { handlePanelCommand } from '../../src/host/panel-bridge.js';
@@ -144,4 +147,64 @@ test('panel action only allows rollback and handlePanelCommand returns JSON repl
   assert.equal(JSON.parse(badjson.text).code, 'PANEL_BAD_REQUEST'); assert.equal(badjson.kind, 'success');
   const no = await handlePanelCommand(runtime, JSON.stringify({ op: 'what' }));
   assert.equal(JSON.parse(no.text).code, 'PANEL_BAD_REQUEST');
+});
+
+test('panel snapshot returns confined previews/ file references and command replies never embed image bytes', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lcai-panel-unit-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const previews = path.join(tmp, 'previews');
+  fs.mkdirSync(previews, { recursive: true });
+  const curFile = path.join(previews, 'photo-1-current.jpg');
+  const baseFile = path.join(previews, 'photo-1-baseline.jpg');
+  const outsideFile = path.join(tmp, 'outside.jpg');
+  fs.writeFileSync(curFile, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  fs.writeFileSync(baseFile, Buffer.from([0xff, 0xd8, 0xff, 0xda, 0xff, 0xd9]));
+  fs.writeFileSync(outsideFile, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const makeRuntime = (renderResult, baseResult = baseFile) => {
+    const sess = {
+      baseline: { revision: 'r0', develop: { light: { exposure: 0 } }, metrics: { lumaMedian: 0.4, lumaSpread: 0.2 }, recordedAt: '2026-01-01T00:00:00Z' },
+      best: null, lastEvaluation: null, activity: [], lastSkin: null,
+    };
+    let renders = 0;
+    return {
+      config: { mode: 'headless', measureSize: 256, panel: { previewLongEdge: 512 } },
+      dirs: { previews },
+      session: () => sess,
+      prunePreviews() {},
+      log() {},
+      ensureAdapter: () => ({
+        status: async () => ({ reachable: true, mode: 'headless', engine: { version: '0.23.0' }, photo: { id: 1, filename: 'x.jpg', width: 100, height: 200 }, revision: 'r2' }),
+        measure: async () => ({ metrics: { lumaMedian: 0.5, lumaSpread: 0.2 } }),
+        ensurePhoto: async () => ({ photo: { develop: { light: { exposure: 0.3 } } } }),
+        renderPreview: async () => { renders += 1; return renders === 1 ? renderResult : baseResult; },
+        withTemporaryDevelop: async ({ fn }) => fn(),
+        applyDevelop: async () => { throw new Error('snapshot must stay read-only'); },
+      }),
+    };
+  };
+
+  const runtime = makeRuntime(curFile);
+  const snap = await buildPanelSnapshot(runtime);
+  assert.equal(snap.schema, 'dsh-lightcraft.panel/v2');
+  assert.equal(snap.preview.current, path.resolve(curFile));
+  assert.equal(snap.preview.baseline, path.resolve(baseFile));
+  assert.equal(snap.preview.unavailable, undefined);
+  assert.equal(JSON.stringify(snap).includes('data:image'), false);
+  assert.equal(JSON.stringify(snap).includes('base64'), false);
+
+  const reply = await handlePanelCommand(runtime, JSON.stringify({ op: 'snapshot' }));
+  assert.equal(reply.kind, 'success');
+  const parsed = JSON.parse(reply.text);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.snapshot.preview.current, path.resolve(curFile));
+  assert.equal(reply.text.includes('data:image'), false);
+  assert.equal(reply.text.includes('base64'), false);
+  assert.ok(reply.text.length < 20000, `reply should stay metadata-only, got ${reply.text.length} chars`);
+  assert.equal('preview' in toPanelWire(parsed.snapshot), false);
+
+  const escaped = await buildPanelSnapshot(makeRuntime(outsideFile, outsideFile));
+  assert.equal(escaped.preview.current, null);
+  assert.equal(escaped.preview.baseline, null);
+  assert.equal(escaped.preview.unavailable, true);
+  assert.ok(escaped.warnings.includes('preview-unavailable'));
 });

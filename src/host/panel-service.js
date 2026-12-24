@@ -1,17 +1,17 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { GradeError } from '../core/errors.js';
 import { canonicalize } from '../core/canonical.js';
 
-export const PANEL_SCHEMA = 'dsh-lightcraft.panel/v1';
+export const PANEL_SCHEMA = 'dsh-lightcraft.panel/v2';
 export const PANEL_WIRE_SCHEMA = 'dsh-lightcraft.panel-wire/v1';
 
 export const PANEL_HISTORY_LIMIT = 20;
 export const PANEL_PREVIEW_MAX_SIDE = 512;
 export const PANEL_PREVIEW_MIN_SIDE = 128;
 export const PANEL_PREVIEW_MAX_EDGE = 1024;
-export const PANEL_PREVIEW_MAX_URL_BYTES = 300 * 1024;
+export const PANEL_PREVIEW_MAX_BYTES = 300 * 1024;
 export const PANEL_PREVIEW_TOTAL_MAX_BYTES = 500 * 1024;
-const PANEL_PREVIEW_MAX_FILE_BYTES = 225 * 1024;
 const PANEL_SNAPSHOT_CACHE_MS = 500;
 
 const PANEL_ERROR_MESSAGES = {
@@ -95,16 +95,18 @@ export function compactEvaluation(evaluation) {
   };
 }
 
-function dataUrlFromFile(file) {
+function previewRefFromFile(file, runtime) {
   try {
-    if (!file || !fs.existsSync(file)) return null;
-    const stat = fs.statSync(file);
-    if (!stat.isFile() || stat.size === 0 || stat.size > PANEL_PREVIEW_MAX_FILE_BYTES) return null;
-    const buf = fs.readFileSync(file);
-    const lower = file.toLowerCase();
-    const mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
-    const url = `data:${mime};base64,${buf.toString('base64')}`;
-    return url.length <= PANEL_PREVIEW_MAX_URL_BYTES ? url : null;
+    if (!file) return null;
+    const resolved = path.resolve(String(file));
+    const previewsRoot = runtime?.dirs?.previews ? path.resolve(runtime.dirs.previews) : null;
+    if (!previewsRoot) return null;
+    const rel = path.relative(previewsRoot, resolved);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+    if (!fs.existsSync(resolved)) return null;
+    const stat = fs.statSync(resolved);
+    if (!stat.isFile() || stat.size === 0 || stat.size > PANEL_PREVIEW_MAX_BYTES) return null;
+    return { path: resolved, bytes: stat.size };
   } catch { return null; }
 }
 
@@ -223,19 +225,23 @@ export async function buildPanelSnapshot(runtime, options = {}) {
     const warnings = [];
     try {
       const curPath = await a.renderPreview({ photo: snap.photo, revision: snap.revision, longEdge: edge });
-      preview.current = dataUrlFromFile(curPath);
-      if (curPath && !preview.current) preview.unavailable = true;
+      const curRef = previewRefFromFile(curPath, runtime);
+      if (curPath && !curRef) preview.unavailable = true;
+      let baseRef = null;
       if (base?.develop && canonicalize(base.develop) !== canonicalize(snap.photo.develop)) {
         const beforePath = await a.withTemporaryDevelop({
           photoId: photo.id, expectedRevision: snap.revision, develop: base.develop,
           fn: () => a.renderPreview({ photo: snap.photo, revision: snap.revision, longEdge: edge }),
         });
-        preview.baseline = dataUrlFromFile(beforePath);
-        if (beforePath && !preview.baseline) preview.unavailable = true;
+        baseRef = previewRefFromFile(beforePath, runtime);
+        if (beforePath && !baseRef) preview.unavailable = true;
       }
-      const total = (preview.current?.length ?? 0) + (preview.baseline?.length ?? 0);
+      const total = (curRef?.bytes ?? 0) + (baseRef?.bytes ?? 0);
       if (total > PANEL_PREVIEW_TOTAL_MAX_BYTES) {
         preview = { current: null, baseline: null, maxSide: edge, unavailable: true };
+      } else {
+        preview.current = curRef ? curRef.path : null;
+        preview.baseline = baseRef ? baseRef.path : null;
       }
       if (preview.unavailable) warnings.push('preview-unavailable');
     } catch {
@@ -273,7 +279,7 @@ export async function buildPanelSnapshot(runtime, options = {}) {
   }
 }
 
-/** Wire view (for Session Projection): snapshot without the large preview data URLs or session id. */
+/** Wire view (for Session Projection): snapshot without preview file references or session id. */
 export function toPanelWire(snapshot) {
   const { preview, sessionId, ...rest } = snapshot ?? {};
   return { ...rest, schema: PANEL_WIRE_SCHEMA, hasPreview: Boolean(preview?.current) };

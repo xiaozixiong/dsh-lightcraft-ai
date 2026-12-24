@@ -22,9 +22,12 @@ jobs:
         shell: bash
         run: |
           node --check index.js
+          node --check client.js
           for f in src/core/*.js src/engine/*.js src/host/*.js src/runtime.js scripts/*.mjs; do node --check "$f"; done
       - name: Unit tests
-        run: node --test test/unit/core.test.mjs test/unit/optimizer.test.mjs
+        run: npm run test:unit
+      - name: Release gate
+        run: npm run release:check
 
   engine-contract:
     name: LightCraft v0.23.0 contract (Windows)
@@ -46,4 +49,4 @@ jobs:
         shell: pwsh
         run: |
           $env:LIGHTCRAFT_CLI = (Get-ChildItem .tools/lightcraft-0.23.0 -Recurse -Filter lightcraft-cli.exe | Select-Object -First 1).FullName
-          node --test test/integration/lightcraft-mcp.test.mjs test/integration/advanced.test.mjs
+          npm run test:integration

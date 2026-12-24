@@ -4,7 +4,10 @@ import { buildPanelSnapshot, runPanelAction } from './panel-service.js';
  * Handle one `lightcraft-panel` command request. rawInput is JSON:
  *   {"op":"snapshot"}  -> {ok:true, snapshot}
  *   {"op":"act","action":"rollback","to":"baseline","expectedRevision":"..."} -> {ok:true, snapshot, ...}
- * Never called from a timer: DSH writes command/run + command/done to the session log per accepted command.
+ * Snapshot preview fields are previews/ file references, never data URLs, so DSH's command/done
+ * record contains only structured metadata. Preview bytes are read separately by the Client
+ * through workspaceFiles.readBytes. Never called from a timer: DSH writes command/run + command/done
+ * to the session log per accepted command.
  */
 export async function handlePanelCommand(runtime, rawInput, options = {}) {
   const reply = async (value) => ({ kind: 'success', text: JSON.stringify(value) });
@@ -36,7 +39,7 @@ export async function handlePanelCommand(runtime, rawInput, options = {}) {
 export function createPanelCommand(runtime) {
   return {
     name: 'lightcraft-panel',
-    description: 'LightCraft 调色面板的数据接口（仅 Client 面板使用；每次调用会记入会话命令记录）',
+    description: 'LightCraft 调色面板的数据接口（仅 Client 面板使用；每次调用会记入会话命令记录，结果不含预览图片字节）',
     input: { hint: '{"op":"snapshot"} 或 {"op":"act",…}' },
     recordInput: false,
     handler: ({ rawInput, agent }) => handlePanelCommand(runtime, rawInput, { sessionId: agent?.session?.id ?? null }),

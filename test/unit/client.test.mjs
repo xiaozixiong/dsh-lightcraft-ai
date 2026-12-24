@@ -20,7 +20,7 @@ const fakeReact = {
 };
 
 function makeCtx() {
-  const state = { effects: [], locales: {}, slotInjections: [], registrations: [], tabs: [], opened: [], commands: [], reply: undefined };
+  const state = { effects: [], locales: {}, slotInjections: [], registrations: [], tabs: [], opened: [], commands: [], reply: undefined, reads: [], readReply: undefined };
   const ctx = {
     effect(fn) { const d = fn(); if (typeof d === 'function') state.effects.push(d); },
     locale: {
@@ -48,7 +48,10 @@ function makeCtx() {
     },
     sidebarRight: { openTab(kind) { state.opened.push(kind); }, mounted: { getSnapshot: () => state.onScreen ?? undefined, subscribe(listener) { state.mountedListener = listener; return () => { state.mountedListener = null; }; } } },
     get(service) { return service === 'layout' ? state.layout : undefined; },
-    remote: { commands: { async execute(...args) { state.commands.push(args); return state.reply; } } },
+    remote: {
+      commands: { async execute(...args) { state.commands.push(args); return state.reply; } },
+      workspaceFiles: { async readBytes(...args) { state.reads.push(args); return state.readReply; } },
+    },
   };
   return { ctx, state };
 }
@@ -56,7 +59,7 @@ function makeCtx() {
 test('client.js loads through __ModuleLoader__, registers tab + section with locale, and disposes cleanly', () => {
   assert.equal(loaded.id, 'dsh-lightcraft-ai');
   const mod = loaded.factory((name) => { assert.equal(name, 'react'); return fakeReact; });
-  for (const svc of ['slots', 'remote', 'remote.commands', 'locale', 'sidebarRight', 'sidebarRightTabs']) assert.ok(mod.inject.includes(svc), svc);
+  for (const svc of ['slots', 'remote', 'remote.commands', 'remote.workspaceFiles', 'locale', 'sidebarRight', 'sidebarRightTabs']) assert.ok(mod.inject.includes(svc), svc);
 
   const { ctx, state } = makeCtx();
   mod.apply(ctx);
@@ -122,7 +125,7 @@ test('client inject factory wires snapshot/rollback to the lightcraft-panel comm
   injected.openPanel();
   assert.deepEqual(state.opened, ['lightcraft-grading-panel']);
 
-  const snapshot = { schema: 'dsh-lightcraft.panel/v1', state: 'ok', revision: 'rev-1' };
+  const snapshot = { schema: 'dsh-lightcraft.panel/v2', state: 'ok', revision: 'rev-1' };
   state.reply = { ok: true, value: { commandId: 'c1', result: { kind: 'success', text: JSON.stringify({ ok: true, snapshot }) } } };
   const snap = await injected.requestSnapshot();
   assert.deepEqual(snap, { ok: true, snapshot });
@@ -144,8 +147,42 @@ test('client inject factory wires snapshot/rollback to the lightcraft-panel comm
   assert.equal((await injected.requestSnapshot()).code, 'PANEL_BAD_REPLY');
   state.reply = { ok: false, error: { message: 'boom', code: 'X' } };
   assert.equal((await injected.requestSnapshot()).code, 'REMOTE_ERROR');
+
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  state.readReply = { ok: true, value: { data: bytes, absolutePath: 'C:/previews/p.jpg', offset: 0, eof: true } };
+  const controller = new AbortController();
+  const read = await injected.readPreview('C:/previews/p.jpg', controller.signal);
+  assert.equal(read.ok, true);
+  assert.equal(read.blob.type, 'image/jpeg');
+  assert.equal(read.blob.size, 4);
+  assert.deepEqual(Array.from(new Uint8Array(await read.blob.arrayBuffer())), [255, 216, 255, 217]);
+  const [rsid, rpath, ropts, rsig] = state.reads.at(-1);
+  assert.equal(rsid, 'sess-1');
+  assert.equal(rpath, 'C:/previews/p.jpg');
+  assert.deepEqual(ropts, {});
+  assert.equal(rsig, controller.signal);
+
+  state.readReply = { ok: true, value: { data: new Uint8Array([1, 2]) } };
+  const png = await injected.readPreview('C:/previews/p.png');
+  assert.equal(png.ok, true);
+  assert.equal(png.blob.type, 'image/png');
+
+  state.readReply = { ok: false, error: { code: 'ENOENT' } };
+  assert.equal((await injected.readPreview('C:/previews/p.jpg')).code, 'PREVIEW_UNAVAILABLE');
+  state.readReply = { ok: true, value: { data: new Uint8Array(0) } };
+  assert.equal((await injected.readPreview('C:/previews/p.jpg')).code, 'PREVIEW_UNAVAILABLE');
+  state.readReply = { ok: true, value: {} };
+  assert.equal((await injected.readPreview('C:/previews/p.jpg')).code, 'PREVIEW_UNAVAILABLE');
+  assert.equal((await injected.readPreview('')).code, 'PREVIEW_UNAVAILABLE');
+  assert.equal(state.reads.length, 5, 'empty path must not call readBytes');
+
+  const savedFiles = ctx.remote.workspaceFiles;
+  ctx.remote.workspaceFiles = undefined;
+  assert.equal((await injected.readPreview('C:/previews/p.jpg')).code, 'PREVIEW_UNAVAILABLE');
+  ctx.remote.workspaceFiles = savedFiles;
   ctx.remote = undefined;
   assert.equal((await injected.requestSnapshot()).code, 'PANEL_UNAVAILABLE');
+  assert.equal((await injected.readPreview('C:/previews/p.jpg')).code, 'PREVIEW_UNAVAILABLE');
 });
 
 test('sidebar.panellist entry and main page share an id, remember the last on-screen session, and go back', async () => {
@@ -166,11 +203,18 @@ test('sidebar.panellist entry and main page share an id, remember the last on-sc
   state.mountedListener();
   assert.equal(inj.getSessionId(), 'sess-next');
 
-  state.reply = { ok: true, value: { result: { kind: 'success', text: JSON.stringify({ ok: true, snapshot: { schema: 'dsh-lightcraft.panel/v1', state: 'ok' } }) } } };
+  state.reply = { ok: true, value: { result: { kind: 'success', text: JSON.stringify({ ok: true, snapshot: { schema: 'dsh-lightcraft.panel/v2', state: 'ok' } }) } } };
   const snap = await inj.requestSnapshotFor('sess-next');
   assert.equal(snap.ok, true);
   assert.equal(state.commands.at(-1)[0], 'sess-next');
   assert.deepEqual(JSON.parse(state.commands.at(-1)[1].slice('/lightcraft-panel '.length)), { op: 'snapshot' });
+
+  state.readReply = { ok: true, value: { data: new Uint8Array([9, 8, 7]) } };
+  const mainPreview = await inj.readPreviewFor('sess-next', 'C:/previews/b.png', undefined);
+  assert.equal(mainPreview.ok, true);
+  assert.equal(mainPreview.blob.type, 'image/png');
+  assert.equal(state.reads.at(-1)[0], 'sess-next');
+  assert.equal(state.reads.at(-1)[1], 'C:/previews/b.png');
 
   inj.openConversation();
   assert.equal(state.selected, null);
@@ -194,4 +238,8 @@ test('client.js source keeps theme and a11y constraints', () => {
   assert.ok(source.includes('@container (min-width:760px)'));
   assert.ok(source.includes("className: 'lcai-mainpage'"));
   assert.ok(source.includes("className: 'lcai-seg'"));
+  assert.ok(source.includes('remote.workspaceFiles.readBytes'));
+  assert.ok(source.includes('URL.createObjectURL') && source.includes('URL.revokeObjectURL'));
+  assert.equal(/data:image/i.test(source), false);
+  assert.equal(/data:[a-z]+\/[a-z0-9.+-]+;base64/i.test(source), false);
 });

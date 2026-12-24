@@ -48,6 +48,7 @@
 
 - 评审包只含插件新生成的 ≤768 边 JPEG 预览（不是原图，无 EXIF/GPS）、汇总指标（5–7 个数字、肤色只到 score/band）、评估 pass/loss 与用户问题；不含相机信息、人脸框、特征点、逐点肤色、文件路径或控制项目录原文。
 - 面板投影/快照只含结构化摘要与聚合肤色，不写人脸或逐点读数；预览 data URL 只在显式快照应答里，不进 Session Projection。
+- **后续更正（v0.4.3）**：上面「快照」一段关于 data URL 的描述在 v0.4.0–v0.4.2 实际实现中有一个隐私问题——DSH 会把命令结果文本写进会话日志 `command/done`，所以放进 `lightcraft-panel` 快照的预览 data URL 确实被写入了会话日志，而不是只留在内存。v0.4.3 起快照 schema 为 `dsh-lightcraft.panel/v2`，`preview.current` / `preview.baseline` 只返回 `previews/` 内的文件路径，图片字节由 Client 通过 `workspaceFiles.readBytes` 单独读取，不再经过命令回复。v0.4.0–v0.4.2 已写入旧会话日志的历史条目不会被自动清理。本页其余内容保留发布时的原貌。
 - 插件不内置第三方 VLM，也不通过 `ctx.llm.stream` 直调模型；评审使用当前对话模型本身。未开启评审时，插件不向任何模型路由发送图片。
 
 ## 修正
