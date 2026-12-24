@@ -8,7 +8,7 @@ export const inject = ['tools'];
 
 /**
  * DSH Host plugin entry: registers guarded grade_* tools backed by LightCraft's MCP server,
- * plus the optional Session Projection and lightcraft-panel command that serve the 0.4.0 UI panel.
+ * plus the optional Session Projection and lightcraft-panel command that serve the 0.4.x UI panel.
  */
 export function apply(ctx, config = {}) {
   const runtime = new GradingRuntime(config);

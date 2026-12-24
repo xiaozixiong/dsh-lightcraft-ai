@@ -1,5 +1,5 @@
-/* dsh-lightcraft-ai 0.4.0 — DSH Web Client panel (plain JS, no build step).
- * Registers: sidebar.right.pane.tab (main panel) + conversation.session.panel.section (entry).
+/* dsh-lightcraft-ai 0.4.1 — DSH Web Client panel (plain JS, no build step).
+ * Registers: sidebar.right.pane.tab + conversation.session.panel.section + sidebar.panellist/main global page entry.
  * Read path: useProjection('lightcraftGradingPanel') (no requests); explicit snapshot commands on open/refresh only.
  * Write path: two rollback buttons -> lightcraft-panel command -> shared rollbackTo guard.
  */
@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
     const TAB_ID = 'dsh-lightcraft-ai/grading-panel';
     const TAB_KIND = 'lightcraft-grading-panel';
     const SECTION_ID = 'lightcraft-grading';
+    const MAIN_PANEL_ID = 'lightcraft-grading';
 
     const zh = {
       'section.title': 'LightCraft 调色',
@@ -91,6 +92,9 @@ window.__ModuleLoader__.load({
       'section.loading': '正在读取 LightCraft 状态…',
       'section.open': '打开调色面板',
       'section.skin': '肤色',
+      'sidebar.entry': 'LightCraft 调色',
+      'main.empty': '还没有可显示的会话。先在左侧选择一个会话，再点「LightCraft 调色」。',
+      'main.back': '返回对话',
       'err.PANEL_UNAVAILABLE': '面板接口不可用，请重载插件或升级。',
       'err.PANEL_ACTION_UNKNOWN': '不支持的面板操作。',
       'err.PANEL_BAD_REQUEST': '面板请求无效，请点刷新重试。',
@@ -180,6 +184,9 @@ window.__ModuleLoader__.load({
       'section.loading': 'Reading LightCraft status…',
       'section.open': 'Open grading panel',
       'section.skin': 'skin',
+      'sidebar.entry': 'LightCraft Grading',
+      'main.empty': 'No conversation to show yet. Pick a conversation on the left, then click LightCraft Grading.',
+      'main.back': 'Back to conversation',
       'err.PANEL_UNAVAILABLE': 'The panel interface is unavailable. Reload the plugin or upgrade.',
       'err.PANEL_ACTION_UNKNOWN': 'Unsupported panel action.',
       'err.PANEL_BAD_REQUEST': 'The panel request was invalid. Press Refresh and try again.',
@@ -236,6 +243,8 @@ window.__ModuleLoader__.load({
       '.lcai-photo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}',
       '.lcai-details summary{cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:12px}',
       '.lcai-confirm{display:flex;flex-direction:column;gap:6px;border:1px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}',
+      '.lcai-mainpage{box-sizing:border-box;width:100%;max-width:960px;margin:0 auto;padding:16px 20px 24px}',
+      '.lcai-mainfoot{margin-top:12px}',
     ].join('');
 
     function formatNumber(v) {
@@ -353,6 +362,12 @@ window.__ModuleLoader__.load({
 
     function section(title) {
       return h('h3', { className: 'lcai-h' }, title);
+    }
+
+    function PanelNavIcon({ size = 16 }) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, focusable: false },
+        h('path', { d: 'M4 5h16v14H4z', stroke: 'currentColor', strokeWidth: '1.6', strokeLinejoin: 'round' }),
+        h('path', { d: 'M7.5 15 10 9.5l2.4 2.6 3-3.6 1.5 2.6', stroke: 'currentColor', strokeWidth: '1.6', strokeLinecap: 'round', strokeLinejoin: 'round' }));
     }
 
     function PreviewBlock({ view, loading, t }) {
@@ -570,11 +585,37 @@ window.__ModuleLoader__.load({
         h('button', { type: 'button', className: 'lcai-btn', onClick: open }, t('section.open')));
     }
 
+    function MainPanelPage(props) {
+      const { t, getSessionId, requestSnapshotFor, runActionFor, openConversation } = props;
+      const sessionId = typeof getSessionId === 'function' ? getSessionId() : null;
+      if (!sessionId) {
+        return h('div', { className: 'lcai-mainpage', 'data-lcai-mainpage': '1' },
+          h('style', null, css),
+          h('div', { className: 'lcai-panel' },
+            h('h2', { className: 'lcai-title' }, t('tab.title')),
+            h('div', { className: 'lcai-card lcai-muted' }, t('main.empty')),
+            h('div', { className: 'lcai-row' }, h('button', { type: 'button', className: 'lcai-btn', onClick: openConversation }, t('main.back')))));
+      }
+      return h('div', { className: 'lcai-mainpage', 'data-lcai-mainpage': '1' },
+        h(PanelBody, { t, sessionId, requestSnapshot: () => requestSnapshotFor(sessionId), runAction: (to, rev) => runActionFor(sessionId, to, rev) }),
+        h('div', { className: 'lcai-mainfoot' }, h('button', { type: 'button', className: 'lcai-btn', onClick: openConversation }, t('main.back'))));
+    }
+
     return {
       inject: ['slots', 'remote', 'remote.commands', 'locale', 'sidebarRight', 'sidebarRightTabs'],
       apply(ctx) {
         const t = ctx.locale.bind(NS);
+        const layout = (typeof ctx.get === 'function' ? ctx.get('layout') : null) || ctx.layout || null;
         const openPanel = () => { try { if (ctx.sidebarRight && typeof ctx.sidebarRight.openTab === 'function') ctx.sidebarRight.openTab(TAB_KIND); } catch {} };
+        const openConversation = () => { try { if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(null); } catch {} };
+        let lastSessionId = null;
+        try {
+          const mounted = ctx.sidebarRight && ctx.sidebarRight.mounted;
+          const remember = () => { try { const id = mounted && typeof mounted.getSnapshot === 'function' ? mounted.getSnapshot() : undefined; if (typeof id === 'string' && id) lastSessionId = id; } catch {} };
+          remember();
+          if (mounted && typeof mounted.subscribe === 'function') ctx.effect(() => mounted.subscribe(remember), 'lightcraft-ai: remember on-screen session');
+        } catch {}
+        const getSessionId = () => lastSessionId;
         const bindSession = (sessionId) => ({
           sessionId,
           requestSnapshot: () => callPanel(ctx, sessionId, { op: 'snapshot' }),
@@ -608,6 +649,24 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: bindSession,
         }, PanelBody));
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: MAIN_PANEL_ID,
+          locale: NS,
+          inject: () => ({
+            getSessionId,
+            requestSnapshotFor: (sid) => callPanel(ctx, sid, { op: 'snapshot' }),
+            runActionFor: (sid, to, expectedRevision) => callPanel(ctx, sid, { op: 'act', action: 'rollback', to, expectedRevision }),
+            openConversation,
+          }),
+        }, MainPanelPage));
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: MAIN_PANEL_ID,
+          order: 30,
+          locale: NS,
+          label: () => t('sidebar.entry'),
+        }, PanelNavIcon));
       },
     };
   },

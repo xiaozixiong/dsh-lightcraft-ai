@@ -1,6 +1,6 @@
 {
   "name": "dsh-lightcraft-ai",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "AI color-grading copilot for LightCraft, exposed to DeepSeek Harness as guarded grade_* tools over LightCraft's MCP server.",
@@ -60,6 +60,7 @@
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-session-panel",
         "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]

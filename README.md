@@ -8,7 +8,7 @@
 
 **用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 26 种风格（含 6 种人像专用）中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.4.0**（2026-12-23）。
+> 当前版本 **v0.4.1**（2026-12-24）。
 
 ---
 
@@ -24,10 +24,18 @@
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
 | 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 人像深度适配（肤色测量、人脸定位、蒙版、修饰、人像风格、工作流、交付导出） | ✅ 可用（v0.3.0） |
-| 图形面板（右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0，只读观测 + 两个回退按钮） |
+| 图形面板（左侧栏「LightCraft 调色」入口 + 右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0 起，v0.4.1 增加左侧栏入口；只读观测 + 两个回退按钮） |
 | AI 看图评审（`grade_ai_review`） | ✅ 可用（v0.4.0，**默认关闭**，需在配置里开启；只给建议、不改图） |
 
-测试 61/61 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+测试 62/62 通过，GitHub Actions CI 通过。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+
+## v0.4.1 更新（2026-12-24）
+
+**左侧栏直达入口。** 图形面板在左侧导航栏新增「LightCraft 调色」一行（与「赛博朋克」等全局面板并列，排在其后）：插件用 DSH 的 `sidebar.panellist` 图标入口 + `main` 键控全页面板注册，点开是同一套指标/差异/历史/回退面板的全页版本。全局面板记住进入前屏幕上正在看的会话；没有可用会话时给出提示和「返回对话」按钮。
+
+- 仅插件 UI 改动，`grade_*` 工具与数据不变；`dsh.client.inject` 增补 `@deepseek-ai/dsh-client-ui-layout`。右侧栏 tab 与会话面板入口原样保留。
+- 全局面板没有会话级 `useProjection`，按「首次挂载 / 点刷新拉一次 `lightcraft-panel` 快照」工作（不轮询）；仍是只读观测 + 两个回退按钮。
+- 发布说明见 [docs/RELEASE-NOTES-v0.4.1.md](docs/RELEASE-NOTES-v0.4.1.md)。
 
 ## v0.4.0 新功能
 
@@ -35,7 +43,7 @@
 
 ### 图形面板
 
-- **入口**：会话面板里的「LightCraft 调色」摘要行（连接状态点、照片文件名、一行 `mid Luma … · 肤色 …`、`打开调色面板` 按钮）；或用右侧边栏「添加 tab」里的引导卡片打开主面板。
+- **入口**：左侧栏「LightCraft 调色」全页面板（v0.4.1）；会话面板里的「LightCraft 调色」摘要行（连接状态点、照片文件名、一行 `mid Luma … · 肤色 …`、`打开调色面板` 按钮）；或用右侧边栏「添加 tab」里的引导卡片打开主面板。
 - **主面板**（右侧边栏 tab「LightCraft 调色」）：固定顺序展示 **预览 → 指标 → 最近评估 → 参数差异 → 历史 → 候选 → 操作**。
   - 当前 / 基线预览可切换（基线由临时渲染得到，不改 LightCraft 历史）。
   - 指标卡显示中位亮度、对比范围、暖度、绿-洋红、高光/阴影裁切与肤色（软参考），并带相对基线的 Δ。
@@ -194,10 +202,10 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 除上述可选的评审图片会随对话进入 DSH 模型路由外，本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
-## 已知限制（v0.4.0）
+## 已知限制（v0.4.1）
 
 - 图形面板目前是**只读观测 + 两个回退按钮**，没有滑块或手动编辑（计划在后续版本评估）；所有参数编辑仍通过对话里的 `grade_*` 工具完成。
-- 面板依赖 DSH 0.3.0-rc.4 的 Client slot、Session Projection 与 command remote；profile 缺少这些服务时不显示面板，但工具不受影响。面板的刷新/回退会在 DSH 会话日志留下 `command/run` + `command/done` 两条记录（参数不记录），所以只在用户点击时发命令、绝不轮询。
+- 面板依赖 DSH 0.3.0-rc.4 的 Client slot、Session Projection 与 command remote；profile 缺少这些服务时不显示面板，但工具不受影响。面板的刷新/回退会在 DSH 会话日志留下 `command/run` + `command/done` 两条记录（参数不记录），所以只在用户点击时发命令、绝不轮询。左侧栏全局面板不订阅 Session Projection，只在打开与点「刷新」时读快照。
 - 面板「当前/基线」预览来自 `previews/` 的临时渲染；预览体积超限或渲染失败时只显示数字并给出占位文案。
 - AI 看图评审需要当前对话模型支持图像输入（`read_image`）；模型不支持时无法评审，请改用数值评估。评审只在当前 DSH 会话内存里有记录，重启/重连后清空；预算默认每会话 3 次；TTL 默认 10 分钟。
 - 评审只输出 `good / needs_work / uncertain` 与方向性建议，不产出参数、不自动改图，也不调整 `grade_evaluate.pass`；它是主观建议，不是硬指标。
@@ -213,7 +221,7 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 ## 开发与测试
 
 ```powershell
-npm test                # 61 个测试：单元 + 真实引擎集成（当前 61/61 通过）
+npm test                # 62 个测试：单元 + 真实引擎集成（当前 62/62 通过）
 npm run release:check   # 发布前检查
 ```
 
@@ -230,6 +238,7 @@ LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目不包�
 
 ## 发布
 
+- v0.4.1（2026-12-24）：图形面板新增左侧栏「LightCraft 调色」全页面板入口（`sidebar.panellist` + `main`，与「赛博朋克」等全局面板并列）。发布说明见 [docs/RELEASE-NOTES-v0.4.1.md](docs/RELEASE-NOTES-v0.4.1.md)。
 - v0.4.0（2026-12-23）：图形面板（右侧「LightCraft 调色」tab + 会话面板入口，只读观测 + 回退到基线/最佳候选）与 AI 看图评审 `grade_ai_review`（默认关闭、只给建议、不改图）。发布说明见 [docs/RELEASE-NOTES-v0.4.0.md](docs/RELEASE-NOTES-v0.4.0.md)。
 - v0.3.0（2026-12-23）：人像深度适配：肤色只读测量、人脸定位、肤色保护、局部蒙版、瑕疵/红眼、6 种人像风格、人像工作流与交付导出。发布说明见 [docs/RELEASE-NOTES-v0.3.0.md](docs/RELEASE-NOTES-v0.3.0.md)。
 - v0.2.0（2026-12-22）：调前调后对比预览、优化器记住参数响应、实时模式在真实图库上完成验收。变更明细见 [CHANGELOG.md](CHANGELOG.md)。

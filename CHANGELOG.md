@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1 — 2026-12-24
+
+**左侧栏直达入口（用户反馈：入口太隐蔽）。** 图形面板在左侧导航栏新增「LightCraft 调色」入口，与「赛博朋克」等全局面板并列。
+
+- `client.js`: register a `sidebar.panellist` entry (`id: lightcraft-grading`, `order: 30`, locale label) with the matching `main` keyed-slot full page (`MainPanelPage`) — the same pattern as other global panels. Clicking opens the same preview → metrics → evaluation → diff → history → candidate → actions view as the right-sidebar tab; writing still only the two confirmed rollback buttons sharing `rollbackTo` + `expectedRevision`.
+- The global page remembers the last on-screen session (subscribes to `ctx.sidebarRight.mounted`; only non-empty values update) because the root-scoped main slot has no session binding or `useProjection`; it loads via the existing `lightcraft-panel` snapshot command on mount and on Refresh (no polling). With no session it shows a short hint and a 返回对话 button (`ctx.layout.selectPanel(null)`).
+- `package.json`: `dsh.client.inject` adds `@deepseek-ai/dsh-client-ui-layout`; version 0.4.1. `PLUGIN_VERSION` 0.4.1.
+- Tests: `npm test` runs 62 tests (62/62 passing) — the client smoke test adds the sidebar.panellist/main id match, on-screen session memory, back-to-conversation and no-session empty state.
+- README/RELEASE-NOTES-v0.4.1.md updated; `scripts/release-check.mjs` version → 0.4.1 and checks the new entry.
+
 ## 0.4.0 — 2026-12-23
 
 **图形面板与 AI 看图评审：** 新增 DSH Web Client 原生图形面板（右侧边栏 tab + 会话面板入口）与第 36 个工具 `grade_ai_review`（默认关闭）。旧工具、Look 库与许可不变；无新增 npm 依赖。

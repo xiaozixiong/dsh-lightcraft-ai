@@ -13,7 +13,7 @@ const check = (name, ok, detail = '') => checks.push({ name, ok: !!ok, detail })
 
 const pkg = JSON.parse(read('package.json'));
 check('package name is dsh-lightcraft-ai', pkg.name === 'dsh-lightcraft-ai');
-check('package version is 0.4.0', pkg.version === '0.4.0');
+check('package version is 0.4.1', pkg.version === '0.4.1');
 check('package license points to LICENSE', pkg.license === 'SEE LICENSE IN LICENSE');
 check('dsh engine range is ^0.3.0-rc.4', pkg.engines?.dsh === '^0.3.0-rc.4', String(pkg.engines?.dsh));
 check('no npm runtime dependencies', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0);
@@ -21,7 +21,7 @@ check('client export is ./client.js', pkg.exports?.['./client'] === './client.js
 check('package files include client.js', (pkg.files ?? []).includes('client.js'));
 check('dsh.client manifest targets web', pkg.dsh?.client?.platform === 'web', String(pkg.dsh?.client?.platform));
 check('dsh.client.inject is non-empty', Array.isArray(pkg.dsh?.client?.inject) && pkg.dsh.client.inject.length > 0);
-for (const dep of ['@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-conversation', '@deepseek-ai/dsh-client-ui-session-panel', '@deepseek-ai/dsh-client-ui-sidebar-right']) {
+for (const dep of ['@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-conversation', '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-session-panel', '@deepseek-ai/dsh-client-ui-sidebar-right']) {
   check(`dsh.client.inject includes ${dep}`, (pkg.dsh?.client?.inject ?? []).includes(dep));
 }
 for (const p of [
@@ -30,7 +30,7 @@ for (const p of [
   'src/core/review.js', 'src/host/panel-service.js', 'src/host/panel-projection.js', 'src/host/panel-bridge.js',
   'resources/looks.json', 'resources/skin-tones.json', 'resources/palettes.director-sample-30.json', 'resources/SOURCES.md',
   'resources/licenses/EmulsionPresets.LICENSE.txt', 'resources/licenses/awesome-director-color-palettes.LICENSE.txt',
-  'docs/RELEASE-NOTES-v0.4.0.md', 'docs/ROADMAP-0.4.0.md', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md',
+  'docs/RELEASE-NOTES-v0.4.1.md', 'docs/RELEASE-NOTES-v0.4.0.md', 'docs/ROADMAP-0.4.0.md', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md',
   'test/unit/review.test.mjs', 'test/unit/panel.test.mjs', 'test/unit/client.test.mjs', 'test/integration/review.test.mjs', 'test/integration/panel.test.mjs',
 ]) check(`file: ${p}`, exists(p));
 for (const p of ['src', 'resources', 'scripts', 'assets', 'docs', '.dsh']) check(`package files include ${p}`, (pkg.files ?? []).some((x) => x === p || x === `${p}/*`));
@@ -38,6 +38,7 @@ for (const p of ['src', 'resources', 'scripts', 'assets', 'docs', '.dsh']) check
 const clientJs = read('client.js');
 check('client.js uses the DSH module loader', clientJs.includes('window.__ModuleLoader__.load') && clientJs.includes("id: 'dsh-lightcraft-ai'"));
 check('client.js registers the sidebar tab and session section', clientJs.includes('sidebar.right.pane.tab') && clientJs.includes('conversation.session.panel.section'));
+check('client.js registers the sidebar.panellist global entry and main panel', clientJs.includes('sidebar.panellist') && clientJs.includes("name: 'main'") && clientJs.includes('MAIN_PANEL_ID'));
 check('client.js uses only --dsw-alias-* color tokens', !/--dsw-(?!alias-)/.test(clientJs));
 
 const lic = read('LICENSE');
@@ -85,9 +86,12 @@ check('AI review is disabled by default with documented limits', reviewDisabledB
 check('panel previewLongEdge default is 512', panelDefaultsOk === true);
 check('README documents actual flow', /实操流程回顾/.test(read('README.md')));
 check('README documents v0.4.0', /v0\.4\.0/.test(read('README.md')));
+check('README documents v0.4.1 and the sidebar entry', /v0\.4\.1/.test(read('README.md')) && /左侧栏/.test(read('README.md')));
 check('README carries the AI review egress notice', /预览图会随 DSH 对话发送给当前模型路由/.test(read('README.md')));
 check('CHANGELOG has 0.4.0 section', /## 0\.4\.0/.test(read('CHANGELOG.md')));
+check('CHANGELOG has 0.4.1 section', /## 0\.4\.1/.test(read('CHANGELOG.md')));
 check('RELEASE NOTES mention the panel and review', /图形面板/.test(read('docs/RELEASE-NOTES-v0.4.0.md')) && /grade_ai_review/.test(read('docs/RELEASE-NOTES-v0.4.0.md')));
+check('RELEASE NOTES 0.4.1 mention the sidebar entry', /左侧栏/.test(read('docs/RELEASE-NOTES-v0.4.1.md')) && /sidebar\.panellist/.test(read('docs/RELEASE-NOTES-v0.4.1.md')));
 
 const failed = checks.filter((c) => !c.ok);
 const report = { ok: failed.length === 0, version: pkg.version, checks: checks.length, passed: checks.length - failed.length, failed, all: checks };

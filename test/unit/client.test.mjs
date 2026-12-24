@@ -46,7 +46,8 @@ function makeCtx() {
         return () => { state.tabs = state.tabs.filter((x) => x !== def); };
       },
     },
-    sidebarRight: { openTab(kind) { state.opened.push(kind); } },
+    sidebarRight: { openTab(kind) { state.opened.push(kind); }, mounted: { getSnapshot: () => state.onScreen ?? undefined, subscribe(listener) { state.mountedListener = listener; return () => { state.mountedListener = null; }; } } },
+    get(service) { return service === 'layout' ? state.layout : undefined; },
     remote: { commands: { async execute(...args) { state.commands.push(args); return state.reply; } } },
   };
   return { ctx, state };
@@ -76,10 +77,19 @@ test('client.js loads through __ModuleLoader__, registers tab + section with loc
     assert.ok(`err.${code}` in dicts.en, `en missing err.${code}`);
   }
 
-  assert.deepEqual(state.slotInjections, ['conversation.session.panel.section', 'sidebar.right.pane.tab']);
-  assert.equal(state.registrations.length, 2);
+  assert.deepEqual(state.slotInjections, ['conversation.session.panel.section', 'sidebar.right.pane.tab', 'main', 'sidebar.panellist']);
+  assert.equal(state.registrations.length, 4);
   const section = state.registrations.find((r) => r.opts.name === 'conversation.session.panel.section');
   const body = state.registrations.find((r) => r.opts.name === 'sidebar.right.pane.tab');
+  const main = state.registrations.find((r) => r.opts.name === 'main');
+  const sideEntry = state.registrations.find((r) => r.opts.name === 'sidebar.panellist');
+  assert.equal(main.opts.key, 'lightcraft-grading');
+  assert.equal(sideEntry.opts.id, main.opts.key);
+  assert.equal(sideEntry.opts.order, 30);
+  assert.equal(sideEntry.opts.locale, 'lightcraft-ai');
+  assert.equal(sideEntry.opts.label(), 'LightCraft 调色');
+  assert.equal(typeof main.opts.inject, 'function');
+  assert.equal(typeof state.mountedListener, 'function');
   assert.equal(section.opts.id, 'lightcraft-grading');
   assert.equal(section.opts.order, 150);
   assert.equal(section.opts.locale, 'lightcraft-ai');
@@ -136,6 +146,40 @@ test('client inject factory wires snapshot/rollback to the lightcraft-panel comm
   assert.equal((await injected.requestSnapshot()).code, 'REMOTE_ERROR');
   ctx.remote = undefined;
   assert.equal((await injected.requestSnapshot()).code, 'PANEL_UNAVAILABLE');
+});
+
+test('sidebar.panellist entry and main page share an id, remember the last on-screen session, and go back', async () => {
+  const mod = loaded.factory(() => fakeReact);
+  const { ctx, state } = makeCtx();
+  const pos = state.slotInjections.length;
+  state.onScreen = 'sess-onscreen';
+  state.layout = { selectPanel(id) { state.selected = id; } };
+  mod.apply(ctx);
+  assert.ok(state.slotInjections.length >= pos + 4);
+  const main = state.registrations.find((r) => r.opts.name === 'main');
+  const sideEntry = state.registrations.find((r) => r.opts.name === 'sidebar.panellist');
+  assert.equal(sideEntry.opts.id, main.opts.key);
+  assert.equal(sideEntry.opts.label(), 'LightCraft 调色');
+  const inj = main.opts.inject();
+  assert.equal(inj.getSessionId(), 'sess-onscreen');
+  state.onScreen = 'sess-next';
+  state.mountedListener();
+  assert.equal(inj.getSessionId(), 'sess-next');
+
+  state.reply = { ok: true, value: { result: { kind: 'success', text: JSON.stringify({ ok: true, snapshot: { schema: 'dsh-lightcraft.panel/v1', state: 'ok' } }) } } };
+  const snap = await inj.requestSnapshotFor('sess-next');
+  assert.equal(snap.ok, true);
+  assert.equal(state.commands.at(-1)[0], 'sess-next');
+  assert.deepEqual(JSON.parse(state.commands.at(-1)[1].slice('/lightcraft-panel '.length)), { op: 'snapshot' });
+
+  inj.openConversation();
+  assert.equal(state.selected, null);
+
+  const t = ctx.locale.bind('lightcraft-ai');
+  const tree = main.component({ t, ...inj });
+  assert.ok(tree && tree.type === 'div');
+  const empty = main.component({ ...inj, getSessionId: () => null, t });
+  assert.ok(empty && empty.type === 'div');
 });
 
 test('client.js source keeps theme and a11y constraints', () => {

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { GradeError } from './core/errors.js';
 import { LightcraftAdapter } from './engine/adapter.js';
 
-export const PLUGIN_VERSION = '0.4.0';
+export const PLUGIN_VERSION = '0.4.1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PLUGIN_DIR = path.resolve(here, '..');
