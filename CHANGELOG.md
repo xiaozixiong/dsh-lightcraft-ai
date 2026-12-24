@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 — 2026-12-24
+
+**界面排版与样式优化（界面太简陋的反馈）。**
+
+- `client.js` visual-system rework for both the full-page and right-sidebar panels: 22px title + subtitle, colour-coded status badge, photo/revision pills, section headings with an accent bar, 12px-radius cards, 19px metric values, segmented current/baseline control, callout state banner, larger rounded buttons with transitions.
+- Wide-screen container query: `.lcai-panel` at ≥760px turns `.lcai-layout` into two columns (main: preview → metrics → evaluation; side: diff → history → candidate → actions); narrow right tab falls back to the same original single-column order.
+- `evaluation.empty` now tells the user to run grade_evaluate; new `main.kicker` zh/en copy; no host tool/protocol/data change.
+- Tests: npm test 62/62 (client source assertions include the new layout classes).
+
 ## 0.4.1 — 2026-12-24
 
 **左侧栏直达入口（用户反馈：入口太隐蔽）。** 图形面板在左侧导航栏新增「LightCraft 调色」入口，与「赛博朋克」等全局面板并列。

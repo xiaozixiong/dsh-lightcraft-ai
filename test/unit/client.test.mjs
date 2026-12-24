@@ -190,4 +190,8 @@ test('client.js source keeps theme and a11y constraints', () => {
   assert.ok(source.includes("role: 'status'"));
   assert.ok(!/setInterval|setTimeout/.test(source));
   assert.ok(source.includes("typeof ctx.sidebarRight.openTab === 'function'"));
+  assert.ok(source.includes("className: 'lcai-layout'"));
+  assert.ok(source.includes('@container (min-width:760px)'));
+  assert.ok(source.includes("className: 'lcai-mainpage'"));
+  assert.ok(source.includes("className: 'lcai-seg'"));
 });

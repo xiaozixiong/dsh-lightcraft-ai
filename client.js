@@ -1,4 +1,4 @@
-/* dsh-lightcraft-ai 0.4.1 — DSH Web Client panel (plain JS, no build step).
+/* dsh-lightcraft-ai 0.4.2 — DSH Web Client panel (plain JS, no build step).
  * Registers: sidebar.right.pane.tab + conversation.session.panel.section + sidebar.panellist/main global page entry.
  * Read path: useProjection('lightcraftGradingPanel') (no requests); explicit snapshot commands on open/refresh only.
  * Write path: two rollback buttons -> lightcraft-panel command -> shared rollbackTo guard.
@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
       'metrics.shadowClip': '阴影裁切',
       'metrics.skin': '肤色（软参考）',
       'evaluation.title': '最近评估',
-      'evaluation.empty': '—',
+      'evaluation.empty': '暂无评估；先让助手运行 grade_evaluate。',
       'evaluation.pass': '通过',
       'evaluation.fail': '待改进',
       'evaluation.loss': 'loss {loss}',
@@ -93,6 +93,7 @@ window.__ModuleLoader__.load({
       'section.open': '打开调色面板',
       'section.skin': '肤色',
       'sidebar.entry': 'LightCraft 调色',
+      'main.kicker': 'LIGHTCRAFT · 全局面板',
       'main.empty': '还没有可显示的会话。先在左侧选择一个会话，再点「LightCraft 调色」。',
       'main.back': '返回对话',
       'err.PANEL_UNAVAILABLE': '面板接口不可用，请重载插件或升级。',
@@ -149,7 +150,7 @@ window.__ModuleLoader__.load({
       'metrics.shadowClip': 'Shadow clip',
       'metrics.skin': 'Skin tone (soft reference)',
       'evaluation.title': 'Latest evaluation',
-      'evaluation.empty': '—',
+      'evaluation.empty': 'No evaluation yet; ask the assistant to run grade_evaluate.',
       'evaluation.pass': 'Pass',
       'evaluation.fail': 'Needs work',
       'evaluation.loss': 'loss {loss}',
@@ -185,6 +186,7 @@ window.__ModuleLoader__.load({
       'section.open': 'Open grading panel',
       'section.skin': 'skin',
       'sidebar.entry': 'LightCraft Grading',
+      'main.kicker': 'LIGHTCRAFT · GLOBAL PANEL',
       'main.empty': 'No conversation to show yet. Pick a conversation on the left, then click LightCraft Grading.',
       'main.back': 'Back to conversation',
       'err.PANEL_UNAVAILABLE': 'The panel interface is unavailable. Reload the plugin or upgrade.',
@@ -203,24 +205,36 @@ window.__ModuleLoader__.load({
     };
 
     const css = [
-      '.lcai-panel{display:flex;flex-direction:column;gap:10px;padding:10px 12px 16px;font-size:13px;line-height:1.45;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}',
-      '.lcai-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
-      '.lcai-title{font-size:15px;font-weight:600;margin:0}',
-      '.lcai-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:1px 8px;color:var(--dsw-alias-label-secondary)}',
+      '.lcai-panel{container-type:inline-size;display:flex;flex-direction:column;gap:18px;padding:22px 26px 28px;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}',
+      '.lcai-mainpage{box-sizing:border-box;width:100%;max-width:1120px;margin:0 auto;padding:20px 28px 40px;display:flex;flex-direction:column;gap:14px}',
+      '.lcai-pagebar{display:flex;align-items:center;justify-content:space-between;gap:12px}',
+      '.lcai-pagekicker{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dsw-alias-label-tertiary)}',
+      '.lcai-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--dsw-alias-border-l2)}',
+      '.lcai-headmain{display:flex;flex-direction:column;gap:4px;min-width:0}',
+      '.lcai-titlewrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
+      '.lcai-title{font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.01em;margin:0}',
+      '.lcai-sub{font-size:12px;color:var(--dsw-alias-label-secondary);margin:0}',
+      '.lcai-headmeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}',
+      '.lcai-chip{display:inline-flex;align-items:center;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:2px 9px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}',
+      '.lcai-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:2px 9px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}',
+      '.lcai-badge[data-status="success"]{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}',
+      '.lcai-badge[data-status="warn"]{color:var(--dsw-alias-state-warn-label);border-color:var(--dsw-alias-state-warn-primary)}',
+      '.lcai-badge[data-status="error"]{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}',
       '.lcai-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:var(--dsw-alias-label-caption)}',
       '.lcai-dot[data-tone="success"]{background:var(--dsw-alias-state-success-primary)}',
       '.lcai-dot[data-tone="error"]{background:var(--dsw-alias-state-error-primary)}',
       '.lcai-dot[data-tone="warn"]{background:var(--dsw-alias-state-warn-primary)}',
       '.lcai-muted{color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.lcai-block{display:flex;flex-direction:column;gap:6px}',
-      '.lcai-h{font-size:12px;font-weight:600;margin:0;color:var(--dsw-alias-label-secondary);letter-spacing:.02em}',
-      '.lcai-card{border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}',
-      '.lcai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px}',
-      '.lcai-k{font-size:11px;color:var(--dsw-alias-label-secondary)}',
-      '.lcai-v{font-size:15px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}',
-      '.lcai-delta{color:var(--dsw-alias-label-tertiary);font-size:11px;margin-left:4px}',
+      '.lcai-block{display:flex;flex-direction:column;gap:8px;min-width:0}',
+      '.lcai-h{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:600;margin:0;color:var(--dsw-alias-label-secondary);letter-spacing:.08em;text-transform:uppercase}',
+      '.lcai-h::before{content:"";display:inline-block;width:3px;height:12px;border-radius:2px;background:var(--dsw-alias-state-business-primary)}',
+      '.lcai-card{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:12px 14px;background:var(--dsw-alias-bg-layer-1)}',
+      '.lcai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}',
+      '.lcai-k{font-size:11px;color:var(--dsw-alias-label-secondary);letter-spacing:.02em}',
+      '.lcai-v{font-size:19px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}',
+      '.lcai-delta{color:var(--dsw-alias-label-tertiary);font-size:11px;font-weight:400;margin-left:4px}',
       '.lcai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
-      '.lcai-btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:4px 10px;cursor:pointer;font:inherit;line-height:1.4}',
+      '.lcai-btn{display:inline-flex;align-items:center;justify-content:center;min-height:30px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);padding:4px 12px;cursor:pointer;font:inherit;font-weight:500;line-height:1.4;transition:background .12s ease,border-color .12s ease}',
       '.lcai-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}',
       '.lcai-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}',
       '.lcai-btn:disabled{opacity:.45;cursor:default}',
@@ -228,23 +242,30 @@ window.__ModuleLoader__.load({
       '.lcai-btn-primary{border-color:var(--dsw-alias-button-primary-fill);background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-on-color)}',
       '.lcai-btn-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}',
       '.lcai-btn[aria-pressed="true"]{background:var(--dsw-alias-button-ghost-active-fill);border-color:var(--dsw-alias-button-ghost-active-border);font-weight:600}',
-      '.lcai-img{display:block;max-width:100%;max-height:340px;border-radius:6px;object-fit:contain;background:var(--dsw-alias-bg-layer-2)}',
+      '.lcai-previewbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}',
+      '.lcai-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-2)}',
+      '.lcai-seg .lcai-btn{border-color:transparent;background:transparent;min-height:24px;padding:2px 10px;border-radius:6px}',
+      '.lcai-seg .lcai-btn[aria-pressed="true"]{background:var(--dsw-alias-button-ghost-active-fill);border-color:var(--dsw-alias-button-ghost-active-border);font-weight:600}',
+      '.lcai-previewwrap{display:flex;align-items:center;justify-content:center;min-height:60px}',
+      '.lcai-img{display:block;max-width:100%;max-height:460px;border-radius:10px;object-fit:contain;background:var(--dsw-alias-bg-layer-2);margin:0 auto}',
       '.lcai-figs{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}',
       '.lcai-fig{flex:1 1 140px;min-width:0;margin:0;display:flex;flex-direction:column;gap:4px}',
+      '.lcai-layout{display:flex;flex-direction:column;gap:18px;min-width:0}',
+      '.lcai-maincol,.lcai-sidecol{display:flex;flex-direction:column;gap:18px;min-width:0}',
+      '@container (min-width:760px){.lcai-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(250px,1fr);column-gap:20px;align-items:start}}',
       '.lcai-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
       '.lcai-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}',
-      '.lcai-scroll{max-height:180px;overflow:auto}',
+      '.lcai-scroll{max-height:200px;overflow:auto}',
       '.lcai-warn{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-primary))}',
-      '.lcai-err{color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-state-error-primary);border-radius:8px;padding:6px 10px}',
-      '.lcai-sticky{position:sticky;top:0;z-index:2;border:1px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:6px 10px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}',
+      '.lcai-callout{display:flex;align-items:center;gap:8px;border:1px solid var(--dsw-alias-border-l2);border-left:3px solid var(--dsw-alias-state-business-primary);border-radius:10px;padding:10px 14px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px}',
+      '.lcai-err{color:var(--dsw-alias-state-error-primary);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-state-error-primary);border-radius:10px;padding:8px 12px}',
+      '.lcai-sticky{position:sticky;top:0;z-index:2;border:1px solid var(--dsw-alias-state-warn-primary);border-radius:10px;padding:8px 12px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}',
       '.lcai-notice{color:var(--dsw-alias-state-success-secondary)}',
       '.lcai-sec{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;line-height:1.4;color:var(--dsw-alias-label-primary)}',
       '.lcai-sec-name{font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.lcai-photo{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}',
       '.lcai-details summary{cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:12px}',
-      '.lcai-confirm{display:flex;flex-direction:column;gap:6px;border:1px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}',
-      '.lcai-mainpage{box-sizing:border-box;width:100%;max-width:960px;margin:0 auto;padding:16px 20px 24px}',
-      '.lcai-mainfoot{margin-top:12px}',
+      '.lcai-confirm{display:flex;flex-direction:column;gap:6px;border:1px solid var(--dsw-alias-state-warn-primary);border-radius:10px;padding:10px 12px;background:var(--dsw-alias-bg-layer-1)}',
     ].join('');
 
     function formatNumber(v) {
@@ -385,11 +406,12 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'lcai-block', 'aria-label': t('preview.title') },
         section(t('preview.title')),
         h('div', { className: 'lcai-card' },
-          h('div', { className: 'lcai-row', role: 'group', 'aria-label': t('preview.group') },
-            h('button', { type: 'button', className: 'lcai-btn', 'aria-pressed': which === 'current', onClick: () => setWhich('current') }, t('preview.current')),
-            h('button', { type: 'button', className: 'lcai-btn', 'aria-pressed': which === 'baseline', disabled: !hasBaseline, onClick: () => setWhich('baseline') }, t('preview.baseline')),
+          h('div', { className: 'lcai-previewbar' },
+            h('div', { className: 'lcai-seg', role: 'group', 'aria-label': t('preview.group') },
+              h('button', { type: 'button', className: 'lcai-btn', 'aria-pressed': which === 'current', onClick: () => setWhich('current') }, t('preview.current')),
+              h('button', { type: 'button', className: 'lcai-btn', 'aria-pressed': which === 'baseline', disabled: !hasBaseline, onClick: () => setWhich('baseline') }, t('preview.baseline'))),
             h('span', { className: 'lcai-muted' }, which === 'baseline' ? t('preview.baselineHint') : t('preview.currentHint'))),
-          body));
+          h('div', { className: 'lcai-previewwrap' }, body)));
     }
 
     function MetricsBlock({ view, t }) {
@@ -524,37 +546,42 @@ window.__ModuleLoader__.load({
 
       return h('div', { className: 'lcai-panel', 'data-lcai-panel': '1' },
         h('style', null, css),
-        h('div', { className: 'lcai-head' },
-          h('h2', { className: 'lcai-title' }, t('tab.title')),
-          h('span', { className: 'lcai-badge', 'data-status': statusTone }, h('span', { className: 'lcai-dot', 'data-tone': statusTone, 'aria-hidden': 'true' }), statusText),
-          view.photo
-            ? h('span', { className: 'lcai-muted lcai-mono lcai-photo' }, `#${view.photo.id} ${view.photo.filename || ''}${view.photo.width && view.photo.height ? ' · ' + view.photo.width + '×' + view.photo.height : ''}`)
-            : null,
-          view.revision ? h('span', { className: 'lcai-muted lcai-mono' }, 'rev ' + shortRev(view.revision)) : null),
+        h('header', { className: 'lcai-head' },
+          h('div', { className: 'lcai-headmain' },
+            h('div', { className: 'lcai-titlewrap' },
+              h('h2', { className: 'lcai-title' }, t('tab.title')),
+              h('span', { className: 'lcai-badge', 'data-status': statusTone }, h('span', { className: 'lcai-dot', 'data-tone': statusTone, 'aria-hidden': 'true' }), statusText)),
+            h('p', { className: 'lcai-sub' }, t('guide.description'))),
+          (view.photo || view.revision) ? h('div', { className: 'lcai-headmeta' },
+            view.photo ? h('span', { className: 'lcai-chip lcai-mono lcai-photo' }, `#${view.photo.id} ${view.photo.filename || ''}${view.photo.width && view.photo.height ? ' · ' + view.photo.width + '×' + view.photo.height : ''}`) : null,
+            view.revision ? h('span', { className: 'lcai-chip lcai-mono' }, 'rev ' + shortRev(view.revision)) : null) : null),
         conflict ? h('div', { className: 'lcai-sticky', role: 'alert' },
           h('span', null, conflict.message || t('conflict.message')),
           h('button', { type: 'button', className: 'lcai-btn', 'aria-label': t('common.dismiss'), onClick: () => setConflict(null) }, t('common.dismiss'))) : null,
         data.error ? h('div', { className: 'lcai-err', role: 'alert' }, errorText(t, data.error.code, data.error.message)) : null,
-        stateBanner ? h('div', { className: 'lcai-card lcai-muted' }, stateBanner) : null,
+        stateBanner ? h('div', { className: 'lcai-callout' }, stateBanner) : null,
         h('div', { role: 'status', 'aria-live': 'polite', className: loading ? 'lcai-muted' : (notice ? noticeTone : '') },
           loading ? t('common.refreshing') : (notice ? notice.text : '')),
-        h(PreviewBlock, { view: data.view, loading, t }),
-        h(MetricsBlock, { view: data.view, t }),
-        h(EvaluationBlock, { view: data.view, t }),
-        h(DiffBlock, { view: data.view, t }),
-        h(HistoryBlock, { view: data.view, t }),
-        h(CandidateBlock, { view: data.view, t }),
-        h('section', { className: 'lcai-block', 'aria-label': t('actions.title') }, section(t('actions.title')),
-          h('div', { className: 'lcai-row' },
-            h('button', { type: 'button', className: 'lcai-btn lcai-btn-primary', disabled: openBlocked, 'aria-label': t('actions.rollbackBaseline'), 'aria-busy': busy, onClick: () => setConfirm('baseline') }, t('actions.rollbackBaseline')),
-            h('button', { type: 'button', className: 'lcai-btn', disabled: bestBlocked, 'aria-label': t('actions.restoreBest'), 'aria-busy': busy, onClick: () => setConfirm('best') }, t('actions.restoreBest')),
-            h('button', { type: 'button', className: 'lcai-btn', disabled: loading || busy || !sessionId, 'aria-busy': loading, 'aria-label': t('common.refresh'), onClick: refresh }, loading ? t('common.refreshing') : t('common.refresh'))),
-          confirm ? h('div', { className: 'lcai-confirm', role: 'group', 'aria-label': t('actions.confirmAria') },
-            h('div', null, confirmText),
-            h('div', { className: 'lcai-row' },
-              h('button', { type: 'button', className: 'lcai-btn lcai-btn-primary', disabled: busy, onClick: () => doAct(confirm) }, busy ? t('common.working') : t('common.confirm')),
-              h('button', { type: 'button', className: 'lcai-btn', disabled: busy, onClick: () => setConfirm(null) }, t('common.cancel')))) : null,
-          h('div', { className: 'lcai-muted' }, t('actions.note'))));
+        h('div', { className: 'lcai-layout' },
+          h('div', { className: 'lcai-maincol' },
+            h(PreviewBlock, { view: data.view, loading, t }),
+            h(MetricsBlock, { view: data.view, t }),
+            h(EvaluationBlock, { view: data.view, t })),
+          h('div', { className: 'lcai-sidecol' },
+            h(DiffBlock, { view: data.view, t }),
+            h(HistoryBlock, { view: data.view, t }),
+            h(CandidateBlock, { view: data.view, t }),
+            h('section', { className: 'lcai-block', 'aria-label': t('actions.title') }, section(t('actions.title')),
+              h('div', { className: 'lcai-row' },
+                h('button', { type: 'button', className: 'lcai-btn lcai-btn-primary', disabled: openBlocked, 'aria-label': t('actions.rollbackBaseline'), 'aria-busy': busy, onClick: () => setConfirm('baseline') }, t('actions.rollbackBaseline')),
+                h('button', { type: 'button', className: 'lcai-btn', disabled: bestBlocked, 'aria-label': t('actions.restoreBest'), 'aria-busy': busy, onClick: () => setConfirm('best') }, t('actions.restoreBest')),
+                h('button', { type: 'button', className: 'lcai-btn', disabled: loading || busy || !sessionId, 'aria-busy': loading, 'aria-label': t('common.refresh'), onClick: refresh }, loading ? t('common.refreshing') : t('common.refresh'))),
+              confirm ? h('div', { className: 'lcai-confirm', role: 'group', 'aria-label': t('actions.confirmAria') },
+                h('div', null, confirmText),
+                h('div', { className: 'lcai-row' },
+                  h('button', { type: 'button', className: 'lcai-btn lcai-btn-primary', disabled: busy, onClick: () => doAct(confirm) }, busy ? t('common.working') : t('common.confirm')),
+                  h('button', { type: 'button', className: 'lcai-btn', disabled: busy, onClick: () => setConfirm(null) }, t('common.cancel')))) : null,
+              h('div', { className: 'lcai-muted' }, t('actions.note'))))));
     }
 
     function SummarySection(props) {
@@ -588,17 +615,20 @@ window.__ModuleLoader__.load({
     function MainPanelPage(props) {
       const { t, getSessionId, requestSnapshotFor, runActionFor, openConversation } = props;
       const sessionId = typeof getSessionId === 'function' ? getSessionId() : null;
+      const pageBar = h('div', { className: 'lcai-pagebar' },
+        h('span', { className: 'lcai-pagekicker' }, t('main.kicker')),
+        h('button', { type: 'button', className: 'lcai-btn', onClick: openConversation }, '← ' + t('main.back')));
       if (!sessionId) {
         return h('div', { className: 'lcai-mainpage', 'data-lcai-mainpage': '1' },
           h('style', null, css),
+          pageBar,
           h('div', { className: 'lcai-panel' },
             h('h2', { className: 'lcai-title' }, t('tab.title')),
-            h('div', { className: 'lcai-card lcai-muted' }, t('main.empty')),
-            h('div', { className: 'lcai-row' }, h('button', { type: 'button', className: 'lcai-btn', onClick: openConversation }, t('main.back')))));
+            h('div', { className: 'lcai-callout' }, t('main.empty'))));
       }
       return h('div', { className: 'lcai-mainpage', 'data-lcai-mainpage': '1' },
-        h(PanelBody, { t, sessionId, requestSnapshot: () => requestSnapshotFor(sessionId), runAction: (to, rev) => runActionFor(sessionId, to, rev) }),
-        h('div', { className: 'lcai-mainfoot' }, h('button', { type: 'button', className: 'lcai-btn', onClick: openConversation }, t('main.back'))));
+        pageBar,
+        h(PanelBody, { t, sessionId, requestSnapshot: () => requestSnapshotFor(sessionId), runAction: (to, rev) => runActionFor(sessionId, to, rev) }));
     }
 
     return {
