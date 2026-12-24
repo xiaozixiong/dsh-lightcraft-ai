@@ -8,7 +8,7 @@
 
 **用自然语言给照片调色。** 在 DSH 对话里说“这张想要日系清透的感觉”，插件会从内置的 26 种风格（含 6 种人像专用）中挑出合适的，把你的意图翻译成 LightCraft 的参数，读取画面指标反复校正，给你看调前调后的对比，然后导出成片并保存可复用的配方。
 
-> 当前版本 **v0.4.3**（2026-12-24）。
+> 当前版本 **v0.4.4**（2026-12-24）。
 
 ---
 
@@ -24,10 +24,19 @@
 | RAW 处理 | ✅ 已用 Canon EOS 40D CR2 验收，见 [验收报告](docs/RAW-acceptance-2026-12-22.md) |
 | 实时模式（LightCraft 打开时直接操作当前图库） | ✅ 已在真实图库上验证写入、冲突检测、多选保护、撤销，见 [验收记录](docs/LIVE-acceptance-2026-12-22.md) |
 | 人像深度适配（肤色测量、人脸定位、蒙版、修饰、人像风格、工作流、交付导出） | ✅ 可用（v0.3.0） |
-| 图形面板（左侧栏「LightCraft 调色」入口 + 右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0 起，v0.4.1 增加左侧栏入口，v0.4.2 界面排版与样式优化，v0.4.3 预览改为 `previews/` 文件引用 + `workspaceFiles.readBytes` 读取；只读观测 + 两个回退按钮） |
+| 图形面板（左侧栏「LightCraft 调色」入口 + 右侧「LightCraft 调色」tab + 会话面板入口） | ✅ 可用（v0.4.0 起，v0.4.1 增加左侧栏入口，v0.4.2 界面排版与样式优化，v0.4.3 预览改为 `previews/` 文件引用 + `workspaceFiles.readBytes` 读取，v0.4.4 修复 CI 人像测试；只读观测 + 两个回退按钮） |
 | AI 看图评审（`grade_ai_review`） | ✅ 可用（v0.4.0，**默认关闭**，需在配置里开启；只给建议、不改图） |
 
 测试 63/63 通过（50 单元 + 13 集成），GitHub Actions CI 运行全量单元测试、发布检查与真实引擎集成测试。详细过程记录见 [docs/可行性方案与架构设计.md](docs/可行性方案与架构设计.md)。
+
+## v0.4.4 更新（2026-12-24）
+
+**CI 补丁：人像集成测试不再依赖本机 YuNet 模型。** v0.4.3 的单元测试（Windows + Ubuntu）与发布检查通过，但 `engine-contract` 在 GitHub runner 上失败：runner 没有安装 YuNet 人脸模型，demo 无脸人像工作流返回 `faceStatus: 'model-missing'` 与「YuNet 人脸模型未安装」警告，而测试只接受本机有模型时的「未检测到人脸」。本版只修复该测试断言并同步版本号，功能与 v0.4.3 完全相同；v0.4.3 的标签与 GitHub Release 保留作为历史记录，建议使用 v0.4.4。
+
+- `test/integration/portrait.test.mjs`：demo 无脸用例同时接受 `none-detected` 与 `model-missing` 两种 `faceStatus`，警告接受「未检测到人脸」或「YuNet 人脸模型未安装」；其余跳过步骤断言不变。
+- 版本号同步为 0.4.4：`package.json`、`src/runtime.js`（`PLUGIN_VERSION`）、`client.js` 头注释、`scripts/release-check.mjs`；发布检查增加本版发布说明、README/CHANGELOG 与 portrait 双分支断言检查。
+- 保留 v0.4.3 的全部内容：快照 `dsh-lightcraft.panel/v2`、`previews/` 文件引用、`workspaceFiles.readBytes` 读取、命令回复不含预览字节，以及全量 CI 配置。
+- 发布说明见 [docs/RELEASE-NOTES-v0.4.4.md](docs/RELEASE-NOTES-v0.4.4.md)。
 
 ## v0.4.3 更新（2026-12-24）
 
@@ -225,7 +234,7 @@ Agent 的完整操作规范见 [.dsh/skills/lightcraft-grading/SKILL.md](.dsh/sk
 - 不修改 LightCraft 自身的设置；实时模式的授权由你在 ArtCraft Launcher 里手动开启。
 - 除上述可选的评审图片会随对话进入 DSH 模型路由外，本插件不调用任何云端视觉模型，照片只在本机由 LightCraft 处理；对话内容由你选择的 DSH 模型路由决定。
 
-## 已知限制（v0.4.3）
+## 已知限制（v0.4.4）
 
 - 图形面板目前是**只读观测 + 两个回退按钮**，没有滑块或手动编辑（计划在后续版本评估）；所有参数编辑仍通过对话里的 `grade_*` 工具完成。
 - 面板依赖 DSH 0.3.0-rc.4 的 Client slot、Session Projection、command remote 与 workspaceFiles remote；profile 缺少这些服务时不显示面板，但工具不受影响。面板的刷新/回退会在 DSH 会话日志留下 `command/run` + `command/done` 两条记录（参数不记录；结果文本为不含图片字节的结构化快照），所以只在用户点击时发命令、绝不轮询。左侧栏全局面板不订阅 Session Projection，只在打开与点「刷新」时读快照。
@@ -263,7 +272,8 @@ LightCraft 是独立的第三方程序（MIT OR Apache-2.0），本项目不包�
 
 ## 发布
 
-- v0.4.3（2026-12-24）：面板预览传输隐私修复（快照 v2 只返回 `previews/` 文件路径，Client 用 `workspaceFiles.readBytes` 读取字节，命令回复不含 base64）；CI 改为全量单元测试、发布检查与真实引擎集成测试。发布说明见 [docs/RELEASE-NOTES-v0.4.3.md](docs/RELEASE-NOTES-v0.4.3.md)。
+- v0.4.4（2026-12-24）：CI 补丁——人像集成测试的 demo 无脸断言同时接受本机有/无 YuNet 模型两种分支；功能与 v0.4.3 相同，建议使用本版。发布说明见 [docs/RELEASE-NOTES-v0.4.4.md](docs/RELEASE-NOTES-v0.4.4.md)。
+- v0.4.3（2026-12-24）：面板预览传输隐私修复（快照 v2 只返回 `previews/` 文件路径，Client 用 `workspaceFiles.readBytes` 读取字节，命令回复不含 base64）；CI 改为全量单元测试、发布检查与真实引擎集成测试。本标签的 `engine-contract` CI 因上述测试断言失败，已在 v0.4.4 修复。发布说明见 [docs/RELEASE-NOTES-v0.4.3.md](docs/RELEASE-NOTES-v0.4.3.md)。
 - v0.4.2（2026-12-24）：图形面板界面排版与样式优化（宽屏双栏、标题层级、卡片、指标数字、分段控件、callout、按钮）。发布说明见 [docs/RELEASE-NOTES-v0.4.2.md](docs/RELEASE-NOTES-v0.4.2.md)。
 - v0.4.1（2026-12-24）：图形面板新增左侧栏「LightCraft 调色」全页面板入口（`sidebar.panellist` + `main`，与「赛博朋克」等全局面板并列）。发布说明见 [docs/RELEASE-NOTES-v0.4.1.md](docs/RELEASE-NOTES-v0.4.1.md)。
 - v0.4.0（2026-12-23）：图形面板（右侧「LightCraft 调色」tab + 会话面板入口，只读观测 + 回退到基线/最佳候选）与 AI 看图评审 `grade_ai_review`（默认关闭、只给建议、不改图）。发布说明见 [docs/RELEASE-NOTES-v0.4.0.md](docs/RELEASE-NOTES-v0.4.0.md)。

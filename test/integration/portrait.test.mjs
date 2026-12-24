@@ -171,7 +171,8 @@ test('portrait workflow on demo (no face) says it is not a portrait and lists sk
   const st = await h.call('grade_status');
   const wf = await h.call('grade_portrait_workflow', { expectedRevision: st.revision, preview: false });
   assert.equal(wf.portrait, false);
-  assert.ok(wf.warnings.some((w) => w.includes('未检测到人脸')));
+  assert.ok(['none-detected', 'model-missing'].includes(wf.faceStatus));
+  assert.ok(wf.warnings.some((w) => w.includes('未检测到人脸') || w.includes('YuNet 人脸模型未安装')));
   const skinStep = wf.steps.find((s) => s.id === 'skinTone');
   assert.equal(skinStep.run, false); assert.equal(skinStep.skipReason, 'no-face');
   assert.equal(wf.steps.find((s) => s.id === 'look').skipReason, 'no-look-requested');

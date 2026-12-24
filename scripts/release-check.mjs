@@ -13,7 +13,7 @@ const check = (name, ok, detail = '') => checks.push({ name, ok: !!ok, detail })
 
 const pkg = JSON.parse(read('package.json'));
 check('package name is dsh-lightcraft-ai', pkg.name === 'dsh-lightcraft-ai');
-check('package version is 0.4.3', pkg.version === '0.4.3');
+check('package version is 0.4.4', pkg.version === '0.4.4');
 check('package license points to LICENSE', pkg.license === 'SEE LICENSE IN LICENSE');
 check('dsh engine range is ^0.3.0-rc.4', pkg.engines?.dsh === '^0.3.0-rc.4', String(pkg.engines?.dsh));
 check('no npm runtime dependencies', !pkg.dependencies || Object.keys(pkg.dependencies).length === 0);
@@ -30,7 +30,7 @@ for (const p of [
   'src/core/review.js', 'src/host/panel-service.js', 'src/host/panel-projection.js', 'src/host/panel-bridge.js',
   'resources/looks.json', 'resources/skin-tones.json', 'resources/palettes.director-sample-30.json', 'resources/SOURCES.md',
   'resources/licenses/EmulsionPresets.LICENSE.txt', 'resources/licenses/awesome-director-color-palettes.LICENSE.txt',
-  'docs/RELEASE-NOTES-v0.4.3.md', 'docs/RELEASE-NOTES-v0.4.2.md', 'docs/RELEASE-NOTES-v0.4.1.md', 'docs/RELEASE-NOTES-v0.4.0.md', 'docs/ROADMAP-0.4.0.md', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md',
+  'docs/RELEASE-NOTES-v0.4.4.md', 'docs/RELEASE-NOTES-v0.4.3.md', 'docs/RELEASE-NOTES-v0.4.2.md', 'docs/RELEASE-NOTES-v0.4.1.md', 'docs/RELEASE-NOTES-v0.4.0.md', 'docs/ROADMAP-0.4.0.md', 'docs/RELEASE-NOTES-v0.3.0.md', 'docs/ROADMAP-0.3.0.md',
   'test/unit/review.test.mjs', 'test/unit/panel.test.mjs', 'test/unit/client.test.mjs', 'test/integration/review.test.mjs', 'test/integration/panel.test.mjs',
 ]) check(`file: ${p}`, exists(p));
 for (const p of ['src', 'resources', 'scripts', 'assets', 'docs', '.dsh']) check(`package files include ${p}`, (pkg.files ?? []).some((x) => x === p || x === `${p}/*`));
@@ -99,17 +99,22 @@ check('README documents v0.4.0', /v0\.4\.0/.test(read('README.md')));
 check('README documents v0.4.1 and the sidebar entry', /v0\.4\.1/.test(read('README.md')) && /左侧栏/.test(read('README.md')));
 check('README documents v0.4.2 layout polish', /v0\.4\.2/.test(read('README.md')) && /界面排版与样式优化/.test(read('README.md')));
 check('README documents v0.4.3 preview transport fix', /v0\.4\.3/.test(read('README.md')) && /workspaceFiles\.readBytes/.test(read('README.md')) && /command\/done/.test(read('README.md')));
+check('README documents v0.4.4 CI patch', /v0\.4\.4/.test(read('README.md')) && /YuNet/.test(read('README.md')) && /engine-contract/.test(read('README.md')));
 check('README no longer claims previews never enter the session log', !/预览不落盘到会话日志/.test(read('README.md')));
 check('README carries the AI review egress notice', /预览图会随 DSH 对话发送给当前模型路由/.test(read('README.md')));
 check('CHANGELOG has 0.4.0 section', /## 0\.4\.0/.test(read('CHANGELOG.md')));
 check('CHANGELOG has 0.4.1 section', /## 0\.4\.1/.test(read('CHANGELOG.md')));
 check('CHANGELOG has 0.4.2 section', /## 0\.4\.2/.test(read('CHANGELOG.md')));
 check('CHANGELOG has 0.4.3 section', /## 0\.4\.3/.test(read('CHANGELOG.md')));
+check('CHANGELOG has 0.4.4 section', /## 0\.4\.4/.test(read('CHANGELOG.md')));
 check('RELEASE NOTES mention the panel and review', /图形面板/.test(read('docs/RELEASE-NOTES-v0.4.0.md')) && /grade_ai_review/.test(read('docs/RELEASE-NOTES-v0.4.0.md')));
 check('RELEASE NOTES 0.4.0 carry the v0.4.3 preview-log correction', /后续更正（v0\.4\.3/.test(read('docs/RELEASE-NOTES-v0.4.0.md')) && /command\/done/.test(read('docs/RELEASE-NOTES-v0.4.0.md')));
 check('RELEASE NOTES 0.4.1 mention the sidebar entry', /左侧栏/.test(read('docs/RELEASE-NOTES-v0.4.1.md')) && /sidebar\.panellist/.test(read('docs/RELEASE-NOTES-v0.4.1.md')));
 check('RELEASE NOTES 0.4.2 mention the layout polish', /界面排版与样式优化/.test(read('docs/RELEASE-NOTES-v0.4.2.md')) && /lcai-layout/.test(read('docs/RELEASE-NOTES-v0.4.2.md')));
 check('RELEASE NOTES 0.4.3 describe the preview transport fix', /workspaceFiles\.readBytes/.test(read('docs/RELEASE-NOTES-v0.4.3.md')) && /command\/done/.test(read('docs/RELEASE-NOTES-v0.4.3.md')) && /dsh-lightcraft\.panel\/v2/.test(read('docs/RELEASE-NOTES-v0.4.3.md')));
+check('RELEASE NOTES 0.4.4 describe the CI patch', /YuNet/.test(read('docs/RELEASE-NOTES-v0.4.4.md')) && /model-missing/.test(read('docs/RELEASE-NOTES-v0.4.4.md')) && /v0\.4\.3/.test(read('docs/RELEASE-NOTES-v0.4.4.md')));
+const portraitIntegration = read('test/integration/portrait.test.mjs');
+check('portrait demo test accepts both face-model states', portraitIntegration.includes("'model-missing'") && portraitIntegration.includes('YuNet 人脸模型未安装'));
 
 const ciYaml = read('.github/workflows/ci.yml');
 check('CI runs the full unit suite on Windows and Ubuntu', /npm run test:unit/.test(ciYaml) && /windows-latest/.test(ciYaml) && /ubuntu-latest/.test(ciYaml));

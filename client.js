@@ -1,4 +1,4 @@
-/* dsh-lightcraft-ai 0.4.3 — DSH Web Client panel (plain JS, no build step).
+/* dsh-lightcraft-ai 0.4.4 — DSH Web Client panel (plain JS, no build step).
  * Registers: sidebar.right.pane.tab + conversation.session.panel.section + sidebar.panellist/main global page entry.
  * Read path: useProjection('lightcraftGradingPanel') (no requests); explicit snapshot commands on open/refresh only.
  * Preview bytes: snapshot carries previews/ file paths; bytes are read separately via remote.workspaceFiles.readBytes.

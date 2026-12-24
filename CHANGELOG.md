@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.4 — 2026-12-24
+
+**CI 补丁：人像集成测试不再依赖本机 YuNet 模型。** v0.4.3 的单元测试（Windows + Ubuntu）与发布检查通过，但 `engine-contract` 在 GitHub runner 上失败：runner 未安装 YuNet 人脸模型，demo 无脸人像工作流返回 `faceStatus: 'model-missing'` 与「YuNet 人脸模型未安装」警告，而测试只接受本机有模型时的「未检测到人脸」。v0.4.3 标签与 Release 保留不动，本版只修测试断言并升版本号。
+
+- `test/integration/portrait.test.mjs`: demo 无脸用例改为接受 `faceStatus` 为 `none-detected` 或 `model-missing`，警告接受「未检测到人脸」或「YuNet 人脸模型未安装」；其余跳过步骤断言不变。
+- 版本号同步为 0.4.4：`package.json`、`src/runtime.js`（`PLUGIN_VERSION`）、`client.js` 头注释、`scripts/release-check.mjs`。
+- `scripts/release-check.mjs`: 增加 v0.4.4 发布说明/README/CHANGELOG 检查与 portrait 测试双分支断言检查。
+- 无运行时行为变化；v0.4.3 的预览传输隐私修复（快照 v2、`previews/` 文件引用、`workspaceFiles.readBytes` 读取、命令回复无 base64）与全量 CI 配置全部保留。
+- Tests: 本机 `npm test` 63/63（50 单元 + 13 集成，串行）；`npm run release:check` 通过；GitHub Actions 结果见本次推送的 Actions 记录。
+
 ## 0.4.3 — 2026-12-24
 
 **预览传输隐私修复与 CI 补齐（复盘 v0.1.0→v0.4.2 后的 P0/P1）。** 更正一处文档与实现不符：DSH 会把命令结果文本写入会话日志 `command/done`，而 v0.4.0–v0.4.2 的 `lightcraft-panel` 快照把预览图以 base64 data URL 放进结果，导致每次打开/刷新面板都把预览字节写进会话日志。
